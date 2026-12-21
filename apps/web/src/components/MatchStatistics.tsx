@@ -2,7 +2,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '@/lib/api';
+import type { BallEvent, Team } from '@/lib/types';
 import { ErrorState, LoadingSkeleton } from './ui';
+import { WagonWheel } from './WagonWheel';
 
 interface Stats {
   breakdown: Array<{ innings: number; team: string; dots: number; singles: number; twos: number; threes: number; fours: number; sixes: number; wickets: number; extras: number }>;
@@ -11,7 +13,7 @@ interface Stats {
 
 const tooltip = { contentStyle: { background: '#101725', border: '1px solid rgba(148,163,184,.2)', borderRadius: 12, fontSize: 12 }, labelStyle: { color: '#94A3B8' } };
 
-export function MatchStatistics({ matchId, lastSeq }: { matchId: string; lastSeq: number }) {
+export function MatchStatistics({ matchId, lastSeq, balls, teams, innings }: { matchId: string; lastSeq: number; balls: BallEvent[]; teams: Team[]; innings: Array<{ number: number; team: string }> }) {
   const bucket = Math.floor(lastSeq / 6); // refetch roughly every over
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ['stats', matchId, bucket], queryFn: () => api<Stats>(`/api/matches/${matchId}/stats`), placeholderData: (p) => p });
   if (isLoading) return <LoadingSkeleton lines={6} className="p-6" />;
@@ -33,6 +35,7 @@ export function MatchStatistics({ matchId, lastSeq }: { matchId: string; lastSeq
 
   return (
     <div className="space-y-6 p-4 sm:p-5">
+      {innings.length > 0 && <WagonWheel balls={balls} teams={teams} innings={innings} />}
       <div className="grid gap-3 sm:grid-cols-2">
         {data.breakdown.map((b) => {
           const items = [

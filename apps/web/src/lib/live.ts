@@ -15,9 +15,19 @@ import { create } from 'zustand';
 import { api } from './api';
 import { API_URL } from './config';
 import { useAuth, useUi } from './store';
-import type { BallEvent, ChatMessage, LeaderboardResponse, Scoreboard } from './types';
+import type { BallEvent, ChatMessage, LeaderboardResponse, ReactionId, Scoreboard } from './types';
 
-export interface Flash { kind: 'four' | 'six' | 'wicket'; seq: number; text: string }
+/** A celebration moment. Only raised for balls that arrive live, never on page load or replay. */
+export interface Flash {
+  kind: 'four' | 'six' | 'wicket' | 'win';
+  seq: number;
+  text: string;
+  at: number;
+  ball?: BallEvent;
+  detail?: string;
+}
+
+export interface FloatingReaction { id: number; emoji: ReactionId; x: number }
 
 interface LiveMatch {
   balls: BallEvent[];
@@ -26,6 +36,8 @@ interface LiveMatch {
   online: number;
   flash: Flash | null;
   initialised: boolean;
+  floating: FloatingReaction[];
+  reactionTotals: Partial<Record<ReactionId, number>>;
 }
 
 interface LiveState {
@@ -34,7 +46,7 @@ interface LiveState {
   patch: (id: string, p: Partial<LiveMatch> | ((m: LiveMatch) => Partial<LiveMatch>)) => void;
 }
 
-const empty = (): LiveMatch => ({ balls: [], lastSeq: 0, scoreboard: null, online: 0, flash: null, initialised: false });
+const empty = (): LiveMatch => ({ balls: [], lastSeq: 0, scoreboard: null, online: 0, flash: null, initialised: false, floating: [], reactionTotals: {} });
 
 export const useLive = create<LiveState>()((set, get) => ({
   matches: {},
@@ -49,7 +61,7 @@ export const useLive = create<LiveState>()((set, get) => ({
 
 const MAX_BALLS = 600;
 
-function applyBalls(matchId: string, incoming: BallEvent[]) {
+function applyBalls(matchId: string, incoming: BallEvent[], live = false) {
   useLive.getState().patch(matchId, (m) => {
     let { lastSeq } = m;
     const add: BallEvent[] = [];
@@ -61,13 +73,17 @@ function applyBalls(matchId: string, incoming: BallEvent[]) {
     if (!add.length) return {};
     const balls = [...m.balls, ...add].slice(-MAX_BALLS);
     const last = add[add.length - 1];
-    const flash: Flash | null = last.wicket
-      ? { kind: 'wicket', seq: last.seq, text: 'WICKET!' }
-      : last.isSix && last.extraType === 'NONE'
-        ? { kind: 'six', seq: last.seq, text: 'SIX!' }
-        : last.isBoundary && last.extraType === 'NONE'
-          ? { kind: 'four', seq: last.seq, text: 'FOUR!' }
-          : m.flash;
+    const at = Date.now();
+    const bat = last.extraType === 'NONE' || last.extraType === 'NO_BALL';
+    const flash: Flash | null = !live
+      ? m.flash
+      : last.wicket
+        ? { kind: 'wicket', seq: last.seq, text: 'WICKET!', at, ball: last }
+        : last.isSix && bat
+          ? { kind: 'six', seq: last.seq, text: 'SIX!', at, ball: last }
+          : last.isBoundary && bat
+            ? { kind: 'four', seq: last.seq, text: 'FOUR!', at, ball: last }
+            : m.flash;
     return { balls, lastSeq, flash };
   });
 }
@@ -100,7 +116,8 @@ function onBall(matchId: string, b: BallEvent) {
         /* the next reconnect replay will fill it */
       }
     }
-    applyBalls(matchId, [b]);
+    // replayed balls (reconnect catch-up) are older than a few seconds: no celebration
+    applyBalls(matchId, [b], Date.now() - new Date(b.timestamp).getTime() < 8000);
   });
   chains.set(matchId, next.catch(() => {}));
 }
@@ -171,7 +188,10 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
     });
     s.on('innings_summary', (e: { matchId: string }) => qc?.invalidateQueries({ queryKey: ['match', e.matchId] }));
     s.on('match_status', (e: { matchId: string; status: string; result?: string }) => {
-      if (e.status === 'COMPLETED') notify('Match finished', e.result ?? 'Full time');
+      if (e.status === 'COMPLETED') {
+        notify('Match finished', e.result ?? 'Full time');
+        useLive.getState().patch(e.matchId, (m) => ({ flash: { kind: 'win', seq: m.lastSeq, text: 'MATCH WON', at: Date.now(), detail: e.result ?? undefined } }));
+      }
       if (e.status === 'RESET') {
         // new demo edition: seq continues, but the scorecard starts over
         useLive.getState().patch(e.matchId, { balls: [], scoreboard: null, flash: null });
@@ -179,6 +199,7 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
       qc?.invalidateQueries({ queryKey: ['match', e.matchId] });
       qc?.invalidateQueries({ queryKey: ['matches'] });
     });
+    s.on('reaction', (e: { matchId: string; emoji: ReactionId }) => addFloating(e.matchId, e.emoji));
     s.on('presence', (e: { matchId: string; online: number }) => useLive.getState().patch(e.matchId, { online: e.online }));
   } else if (socket.connected) {
     socket.emit('subscribe', { matchId, since: useLive.getState().get(matchId).lastSeq });
@@ -203,4 +224,25 @@ function scheduleDetailRefresh(matchId: string) {
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => socket?.connect());
   window.addEventListener('offline', () => useUi.getState().setConnection('offline'));
+}
+
+// ------------------------------------------------------------------ reactions
+let floatId = 0;
+function addFloating(matchId: string, emoji: ReactionId) {
+  const id = ++floatId;
+  useLive.getState().patch(matchId, (m) => ({
+    floating: [...m.floating, { id, emoji, x: 8 + Math.random() * 84 }].slice(-40),
+    reactionTotals: { ...m.reactionTotals, [emoji]: (m.reactionTotals[emoji] ?? 0) + 1 },
+  }));
+  setTimeout(() => useLive.getState().patch(matchId, (m) => ({ floating: m.floating.filter((f) => f.id !== id) })), 2800);
+}
+
+/** Send a fan reaction; it comes back to everyone (including us) through the room. */
+export function sendReaction(emoji: ReactionId) {
+  if (socket?.connected) socket.emit('reaction', { emoji });
+}
+
+export function seedReactionTotals(matchId: string, totals: Partial<Record<ReactionId, number>> | undefined) {
+  if (!totals) return;
+  useLive.getState().patch(matchId, (m) => (Object.keys(m.reactionTotals).length ? {} : { reactionTotals: { ...totals } }));
 }

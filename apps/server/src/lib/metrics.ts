@@ -29,6 +29,7 @@ export const metrics = {
     duplicatesDropped: 0,
     broadcastLatency: new Summary(),
   },
+  reactions: 0,
   sim: { ballsGenerated: 0, lastBallAt: 0, tickErrors: 0, isLeader: false },
   ai: { commentaryOk: 0, commentaryFallback: 0, askCalls: 0, moderationBlocks: 0 },
   snapshot() {

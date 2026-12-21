@@ -54,13 +54,18 @@ export interface InningsSummaryAI {
 export interface MatchDetail {
   match: MatchListItem; teams: Team[]; scoreboard: Scoreboard; scorecard: ScorecardInnings[];
   summaries: InningsSummaryAI[]; online: number;
+  reactions?: Record<ReactionId, number>;
 }
+
+export type ReactionId = 'fire' | 'clap' | 'six' | 'wicket' | 'wow' | 'heart';
 
 export interface BallEvent {
   type: 'ball'; seq: number; matchId: string; innings: number; over: number; ball: number; label: string;
   runs: number; batRuns: number; wicket: boolean; extras: number; extraType: 'NONE' | 'WIDE' | 'NO_BALL' | 'BYE' | 'LEG_BYE';
   legalDelivery: boolean; isBoundary: boolean; isSix: boolean; dismissalType: string | null; dismissedPlayerId: string | null;
   strikerId: string; nonStrikerId: string; bowlerId: string;
+  /** Simulated tracking: degrees clockwise from straight (90 = off side), % of boundary distance. */
+  shotAngle?: number | null; shotDistance?: number | null;
   score: { runs: number; wickets: number; legalBalls: number; overs: string };
   description: string; commentary: string | null; commentarySource: string | null; timestamp: string;
 }

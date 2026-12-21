@@ -4,6 +4,11 @@ import { motion } from 'framer-motion';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AskTheMatch } from '@/components/AskTheMatch';
+import { Celebration } from '@/components/Celebration';
+import { FanReactions, FloatingReactions } from '@/components/FanReactions';
+import { FieldView } from '@/components/FieldView';
+import { WinPredictor } from '@/components/WinPredictor';
+import { CricketBallLoader } from '@/components/ui';
 import { CommentaryFeed } from '@/components/CommentaryFeed';
 import { FanChat } from '@/components/FanChat';
 import { InningsSummary } from '@/components/InningsSummary';
@@ -38,7 +43,10 @@ export default function MatchPage() {
   if (isLoading)
     return (
       <div className="space-y-6">
-        <div className="skeleton h-[420px] rounded-3xl" />
+        <div className="relative">
+          <div className="skeleton h-[420px] rounded-3xl" />
+          <CricketBallLoader className="absolute inset-0 m-auto" label="Walking out to the middle…" />
+        </div>
         <div className="skeleton h-12 rounded-2xl" />
         <div className="skeleton h-96 rounded-2xl" />
       </div>
@@ -47,10 +55,17 @@ export default function MatchPage() {
 
   return (
     <div className="space-y-6">
-      <Scoreboard sb={sb} match={data.match} flash={flash} online={online || data.online} />
+      <Scoreboard sb={sb} match={data.match} online={online || data.online} overlay={<Celebration flash={flash} teams={data.teams} />} />
+
+      <div className="relative grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <FloatingReactions matchId={id} />
+        <FieldView balls={balls} teams={data.teams} />
+        <WinPredictor sb={sb} balls={balls} />
+        <div className="md:col-span-2 xl:col-span-1"><FanReactions matchId={id} live={sb.status === 'LIVE'} /></div>
+      </div>
 
       {data.summaries.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2">{data.summaries.map((s) => <InningsSummary key={s.innings} s={s} />)}</div>
+        <div className={cn('grid gap-4', data.summaries.length > 1 && 'md:grid-cols-2')}>{data.summaries.map((s) => <InningsSummary key={s.innings} s={s} />)}</div>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -73,7 +88,7 @@ export default function MatchPage() {
           <div className="panel overflow-hidden" role="tabpanel">
             {tab === 'commentary' && <CommentaryFeed balls={balls} teams={data.teams} loading={loading} />}
             {tab === 'scorecard' && <LiveScorecard matchId={id} lastSeq={sb.lastSeq} initial={data.scorecard} />}
-            {tab === 'stats' && <MatchStatistics matchId={id} lastSeq={sb.lastSeq} />}
+            {tab === 'stats' && <MatchStatistics matchId={id} lastSeq={sb.lastSeq} balls={balls} teams={data.teams} innings={sb.innings.map((i) => ({ number: i.number, team: i.battingTeam.shortName }))} />}
             {tab === 'predictions' && <PredictionPanel matchId={id} sb={sb} />}
             {tab === 'leaderboard' && <LeaderboardTable matchId={id} />}
             {tab === 'fanzone' && (

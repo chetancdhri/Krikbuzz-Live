@@ -4,6 +4,7 @@
  * comes from the delivery record; nothing is invented.
  */
 import { oversString, playerName } from './engine';
+import { shotRegion } from './generator';
 import type { MatchConfig, SequencedDelivery } from './types';
 
 const variant = <T>(seq: number, list: T[]): T => list[seq % list.length];
@@ -50,12 +51,16 @@ export function describeDelivery(
     case 'LEG_BYE':
       return `${who}, ${d.extraRuns} leg bye${d.extraRuns > 1 ? 's' : ''}. ${score}.`;
   }
+  const where = d.shotAngle != null ? ` ${shotRegion(d.shotAngle)}` : '';
+  if (d.isSix && where) return `SIX! ${who}. ${variant(s, ['Launched', 'Smoked', 'Lofted'])}${where} and into the stands! ${score}.`;
+  if (d.isBoundary && where) return `FOUR! ${who}. ${variant(s, ['Races away', 'Timed beautifully', 'Cracked'])}${where} to the fence. ${score}.`;
   if (d.isSix)
     return `SIX! ${who}. ${variant(s, ['Launched into the stands!', 'That is huge, all the way!', 'Clears the rope with ease!'])} ${score}.`;
   if (d.isBoundary)
     return `FOUR! ${who}. ${variant(s, ['Pierces the gap and races away.', 'Beautifully timed to the fence.', 'Cracking shot, no stopping that.'])} ${score}.`;
   const runs = d.batRuns;
   if (runs === 0) return `${who}, ${variant(s, ['dot ball, defended solidly.', 'no run, beaten outside off.', 'dot ball, straight to the fielder.'])} ${score}.`;
+  if (runs >= 1 && where) return `${who}, ${runs === 1 ? 'single' : runs === 2 ? 'two runs' : `${runs} runs`}, worked${where}. ${score}.`;
   if (runs === 1) return `${who}, ${variant(s, ['single taken.', 'pushed into the gap for one.', 'worked away for a single.'])} ${score}.`;
   if (runs === 2) return `${who}, two runs, good running between the wickets. ${score}.`;
   return `${who}, ${runs} runs, they hare back for the third. ${score}.`;

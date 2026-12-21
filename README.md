@@ -169,6 +169,16 @@ WebSocket load test (50 clients, 30 s, 10 reconnects; exits non-zero on any gap/
 npm run loadtest -- --url ws://localhost:4000 --clients 50 --seconds 30 --reconnect 10
 ```
 
+## Match centre visuals
+
+- **Ball tracker:** a top-down ground showing the current over. The latest delivery flies out along an arc (lofted for sixes and catches) and lands with a ripple.
+- **Wagon wheel** (Stats tab): every scoring shot of an innings. You can filter by batter and shot type, and it shows the off/leg split and the busiest zone.
+- **Win predictor:** a tug-of-war bar plus a probability worm through the chase, with projected totals in the first innings. It is a plain statistical model of runs, balls and wickets in hand (`apps/web/src/lib/cricket.ts`), not an AI prediction.
+- **Celebrations:** SIX, FOUR, WICKET and match-won animations, shown only for balls that arrive live (never on page load or reconnect replay). Respects reduced motion.
+- **Crowd reactions:** six fixed emoji sent over Socket.IO (`reaction` event). The server rate-limits each connection (burst of 5, then 2 per second) and keeps running totals in Redis, returned as `reactions` on `GET /api/matches/:id`.
+
+Shot directions are simulated tracking data. Each ball stores `shotAngle` (degrees clockwise from straight, 90 = off side) and `shotDistance` (% of the boundary; over 100 is a six). They come from their own random stream, so match outcomes are unchanged. The seed backfills older balls with the same rules.
+
 ## Deployment
 
 ### Render (API, PostgreSQL, Redis) + Vercel (web)

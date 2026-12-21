@@ -45,6 +45,9 @@ export interface DeliveryRecord {
   dismissalType: DismissalType | null;
   dismissedPlayerId: string | null;
   fielderId: string | null;
+  /** Simulated ball-tracking: see Ball.shotAngle / shotDistance in the schema. */
+  shotAngle?: number | null;
+  shotDistance?: number | null;
 }
 
 export interface SequencedDelivery extends DeliveryRecord {

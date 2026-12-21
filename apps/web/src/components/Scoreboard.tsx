@@ -2,7 +2,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { MapPin, Target, Users } from 'lucide-react';
 import { cn } from '@/lib/format';
-import type { Flash } from '@/lib/live';
+import type { ReactNode } from 'react';
 import type { MatchListItem, Scoreboard as SB } from '@/lib/types';
 import { CurrentBatsmen } from './CurrentBatsmen';
 import { CurrentBowler } from './CurrentBowler';
@@ -22,36 +22,18 @@ function AnimatedNumber({ value, className }: { value: number | string; classNam
   );
 }
 
-export function Scoreboard({ sb, match, flash, online }: { sb: SB; match: MatchListItem; flash: Flash | null; online: number }) {
+export function Scoreboard({ sb, match, online, overlay }: { sb: SB; match: MatchListItem; online: number; overlay?: ReactNode }) {
   const live = sb.status === 'LIVE';
   const other = sb.innings.find((i) => i.number !== sb.currentInnings);
-  const flashColor = flash?.kind === 'wicket' ? '#FF5C7A' : flash?.kind === 'six' ? '#FFC857' : '#00E5A8';
 
   return (
     <section className="glass relative overflow-hidden rounded-3xl" aria-label="Scoreboard">
       <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: `radial-gradient(600px 240px at 0% 0%, ${sb.battingTeam.color}22, transparent 60%), radial-gradient(500px 220px at 100% 0%, ${sb.bowlingTeam.color}1a, transparent 60%)` }} />
-      <AnimatePresence>
-        {flash && (
-          <motion.div
-            key={flash.seq}
-            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 1, 1, 0] }}
-            transition={{ duration: 1.8, times: [0, 0.1, 0.7, 1] }}
-          >
-            <div className="absolute inset-0" style={{ background: `radial-gradient(circle at 50% 50%, ${flashColor}33, transparent 65%)` }} />
-            <motion.span
-              initial={{ scale: 0.4, rotate: -6 }}
-              animate={{ scale: [0.4, 1.15, 1], rotate: 0 }}
-              transition={{ duration: 0.5 }}
-              className="font-display text-6xl font-black italic tracking-tighter sm:text-7xl"
-              style={{ color: flashColor, textShadow: `0 0 40px ${flashColor}` }}
-            >
-              {flash.text}
-            </motion.span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* stadium floodlights */}
+      <div className="pointer-events-none absolute -left-24 -top-32 h-80 w-80 animate-floodlight rounded-full opacity-40" style={{ background: 'conic-gradient(from 140deg at 50% 50%, transparent 0deg, rgba(255,248,225,.16) 20deg, transparent 50deg)' }} />
+      <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 animate-floodlight rounded-full opacity-40 [animation-delay:-4s]" style={{ background: 'conic-gradient(from 170deg at 50% 50%, transparent 0deg, rgba(255,248,225,.16) 20deg, transparent 50deg)' }} />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-[repeating-linear-gradient(90deg,rgba(0,229,168,.035)_0_28px,transparent_28px_56px)] [mask-image:linear-gradient(to_top,black,transparent)]" />
+      {overlay}
 
       <div className="relative p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -111,3 +111,24 @@ export function SectionTitle({ children, right, icon }: { children: ReactNode; r
     </div>
   );
 }
+
+/** Spinning cricket ball, for loading states. */
+export function CricketBallLoader({ className, label = 'Loading' }: { className?: string; label?: string }) {
+  return (
+    <div className={cn('flex h-fit w-fit flex-col items-center gap-3', className)} role="status" aria-label={label}>
+      <div className="relative h-14 w-14">
+        <span className="absolute inset-x-1 -bottom-2 h-2 animate-ballShadow rounded-full bg-black/50 blur-[3px]" />
+        <svg viewBox="0 0 48 48" className="h-14 w-14 animate-ballBounce">
+          <defs>
+            <radialGradient id="ldr" cx="35%" cy="30%" r="70%"><stop offset="0%" stopColor="#ff6b6b" /><stop offset="60%" stopColor="#c81e1e" /><stop offset="100%" stopColor="#5c0b0b" /></radialGradient>
+          </defs>
+          <g className="origin-center animate-spin [animation-duration:1.1s]">
+            <circle cx="24" cy="24" r="21" fill="url(#ldr)" />
+            <path d="M10 9c6 6 6 24 0 30M38 9c-6 6-6 24 0 30" stroke="#fde6d0" strokeWidth="1.6" strokeDasharray="2.2 2" fill="none" />
+          </g>
+        </svg>
+      </div>
+      <span className="text-xs font-semibold text-ink-muted">{label}</span>
+    </div>
+  );
+}

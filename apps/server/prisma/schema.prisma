@@ -188,6 +188,11 @@ model Ball {
   dismissalType     DismissalType?
   dismissedPlayerId String?
   fielderId         String?
+  // where the ball went (simulated tracking data): degrees clockwise from straight
+  // down the ground (90 = off side square, 270 = leg side square, right-hander),
+  // distance as % of the boundary (100 = rope, >100 = over it). Null = no shot.
+  shotAngle         Int?
+  shotDistance      Int?
   // scoreboard snapshot after this delivery (redundant, for fast reads)
   scoreRuns         Int
   scoreWickets      Int

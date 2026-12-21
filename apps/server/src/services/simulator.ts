@@ -19,7 +19,7 @@ import type { Match, Prisma } from '@prisma/client';
 import { config } from '../config';
 import { applyDelivery, currentInnings } from '../cricket/engine';
 import { describeDelivery } from '../cricket/describe';
-import { generateDelivery, rngFor } from '../cricket/generator';
+import { generateDelivery, rngFor, shotFor, shotRngFor } from '../cricket/generator';
 import type { MatchConfig, MatchState, SequencedDelivery } from '../cricket/types';
 import { acquireOrRenew, release } from '../lib/lock';
 import { logger } from '../lib/logger';
@@ -59,7 +59,7 @@ export async function recordNextBall(
       const before = currentInnings(state);
       const seq = match.lastSeq + 1;
       const rec = generateDelivery(state, cfg, rngFor(match.rngSeed, seq));
-      const d: SequencedDelivery = { ...rec, seq };
+      const d: SequencedDelivery = { ...rec, ...shotFor(rec, shotRngFor(match.rngSeed, seq)), seq };
       const next = applyDelivery(state, cfg, d);
       const inn = next.innings[d.innings - 1];
 
@@ -95,6 +95,8 @@ export async function recordNextBall(
           dismissalType: d.dismissalType,
           dismissedPlayerId: d.dismissedPlayerId,
           fielderId: d.fielderId,
+          shotAngle: d.shotAngle ?? null,
+          shotDistance: d.shotDistance ?? null,
           scoreRuns: inn.runs,
           scoreWickets: inn.wickets,
           scoreLegalBalls: inn.legalBalls,

@@ -78,6 +78,8 @@ export function ballToDelivery(b: Ball): SequencedDelivery {
     dismissalType: b.dismissalType,
     dismissedPlayerId: b.dismissedPlayerId,
     fielderId: b.fielderId,
+    shotAngle: b.shotAngle,
+    shotDistance: b.shotDistance,
   };
 }
 
@@ -270,6 +272,8 @@ export function ballEvent(b: Ball & { commentary?: { text: string; source: strin
     strikerId: b.strikerId,
     nonStrikerId: b.nonStrikerId,
     bowlerId: b.bowlerId,
+    shotAngle: b.shotAngle,
+    shotDistance: b.shotDistance,
     score: { runs: b.scoreRuns, wickets: b.scoreWickets, legalBalls: b.scoreLegalBalls, overs: oversString(b.scoreLegalBalls) },
     description: b.description,
     commentary: b.commentary?.text ?? null,

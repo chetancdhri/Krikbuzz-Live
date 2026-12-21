@@ -6,7 +6,9 @@
  *   socket.emit('subscribe', { matchId, since })   // switch match / resubscribe
  * Events: ball, score_update, commentary_update, prediction_update,
  * leaderboard_update, chat_message, wicket_alert, innings_end, match_status,
- * innings_summary, replay_complete, presence.
+ * innings_summary, replay_complete, presence, reaction.
+ *
+ *   socket.emit('reaction', { emoji: 'fire' })     // fan reaction (fixed set, no text)
  */
 import type { Server as HttpServer } from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -15,7 +17,14 @@ import { config, isAllowedOrigin } from '../config';
 import { verifyToken } from '../lib/auth';
 import { metrics } from '../lib/metrics';
 import { prisma } from '../lib/prisma';
-import { createRedis } from '../lib/redis';
+import { createRedis, redis } from '../lib/redis';
+
+/** Fixed reaction set: no free text, so nothing to moderate. */
+export const REACTIONS = ['fire', 'clap', 'six', 'wicket', 'wow', 'heart'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+const REACTION_BURST = 5; // per socket, refilled at REACTION_RATE per second
+const REACTION_RATE = 2;
+export const reactionKey = (matchId: string) => `${config.REDIS_PREFIX}:reactions:${matchId}`;
 import { hub, type Connection } from './hub';
 
 export function attachSocketIo(server: HttpServer) {
@@ -58,6 +67,23 @@ export function attachSocketIo(server: HttpServer) {
       });
       await hub.register(conn, since);
     };
+
+    // token bucket per socket: fans can tap quickly, but cannot flood the room
+    let tokens = REACTION_BURST;
+    let refilledAt = Date.now();
+    socket.on('reaction', (p: { emoji?: unknown } = {}) => {
+      if (!conn || !REACTIONS.includes(p?.emoji as Reaction)) return;
+      const now = Date.now();
+      tokens = Math.min(REACTION_BURST, tokens + ((now - refilledAt) / 1000) * REACTION_RATE);
+      refilledAt = now;
+      if (tokens < 1) return;
+      tokens -= 1;
+      const matchId = conn.matchId;
+      const emoji = p.emoji as Reaction;
+      metrics.reactions++;
+      io.to(`match:${matchId}`).emit('reaction', { matchId, emoji, at: now });
+      void redis.hincrby(reactionKey(matchId), emoji, 1).catch(() => {});
+    });
 
     socket.on('subscribe', (p: { matchId?: unknown; since?: unknown } = {}) => void subscribe(p.matchId, p.since));
     const q = socket.handshake.query;

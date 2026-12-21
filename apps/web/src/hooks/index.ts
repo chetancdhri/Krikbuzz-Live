@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { connectMatch, hydrate, useLive } from '@/lib/live';
+import { connectMatch, hydrate, seedReactionTotals, sendReaction, useLive, type FloatingReaction } from '@/lib/live';
 import { useAuth } from '@/lib/store';
 import type { AskResponse, Bucket, ChatMessage, LeaderboardResponse, MatchDetail, MatchListItem, PredictionOverview } from '@/lib/types';
 
@@ -42,6 +42,7 @@ export function useMatchRealtime(matchId: string, detail: MatchDetail | undefine
       if (!cancelled) cleanup = connectMatch(matchId, qc);
     })();
     useLive.getState().patch(matchId, (m) => ({ online: m.online || detail.online }));
+    seedReactionTotals(matchId, detail.reactions);
     return () => {
       cancelled = true;
       started.current = null;
@@ -112,4 +113,11 @@ export function useAskTheMatch(matchId: string) {
       ask.mutate({ q, id });
     },
   };
+}
+
+const NO_FLOATING: FloatingReaction[] = [];
+export function useFanReactions(matchId: string) {
+  const floating = useLive((s) => s.matches[matchId]?.floating ?? NO_FLOATING);
+  const totals = useLive((s) => s.matches[matchId]?.reactionTotals);
+  return { floating, totals: totals ?? {}, send: sendReaction };
 }

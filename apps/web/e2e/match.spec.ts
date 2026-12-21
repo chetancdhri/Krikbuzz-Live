@@ -22,6 +22,20 @@ test.describe('desktop', () => {
     await expect.poll(read, { timeout: 20_000 }).not.toBe(before);
   });
 
+  test('ball tracker, win predictor, crowd reactions and wagon wheel', async ({ page }) => {
+    await page.goto('/matches/demo');
+    await expect(page.getByText('Ball tracker')).toBeVisible();
+    await expect(page.getByText('Win predictor')).toBeVisible();
+    const fire = page.getByRole('button', { name: 'React: On fire' });
+    await expect(fire).toBeVisible();
+    const before = Number((await fire.innerText()).replace(/\D/g, '') || 0);
+    await fire.click();
+    await expect.poll(async () => Number((await fire.innerText()).replace(/\D/g, '') || 0), { timeout: 5000 }).toBeGreaterThan(before);
+    await page.getByRole('tab', { name: /Stats/ }).click();
+    await expect(page.getByText('Wagon wheel')).toBeVisible();
+    await expect.poll(() => page.locator('svg[aria-label="Cricket field"]').last().locator('line').count(), { timeout: 10000 }).toBeGreaterThan(5);
+  });
+
   test('all match tabs render', async ({ page }) => {
     await page.goto('/matches/demo');
     for (const tab of ['Scorecard', 'Stats', 'Predictions', 'Leaderboard', 'Fan Zone', 'Commentary']) {

@@ -156,3 +156,65 @@ export function generateDelivery(state: MatchState, config: MatchConfig, rng: Rn
     }
   }
 }
+
+/**
+ * Where the ball went, for the field view and wagon wheels. Drawn from its own
+ * random stream (so adding it never changes the outcome sequence of a match)
+ * and constrained by the outcome: a six clears the rope, a four reaches it, a
+ * dot is fielded in the ring. Deliveries the batter did not hit have no shot.
+ */
+const ZONES: Array<[number, number, number]> = [
+  // [centre angle, spread, weight] — weights tuned for a right-hander
+  [0, 12, 6], // straight
+  [28, 12, 10], // long-off / mid-off
+  [62, 14, 14], // cover / extra cover
+  [98, 12, 10], // point
+  [140, 16, 6], // third man
+  [212, 16, 7], // fine leg
+  [262, 12, 12], // square leg
+  [300, 14, 16], // midwicket
+  [334, 12, 12], // long-on / mid-on
+];
+const SIX_ZONES: Array<[number, number, number]> = [
+  [0, 12, 10], [28, 12, 10], [62, 14, 6], [212, 16, 4], [262, 12, 8], [300, 14, 22], [334, 12, 20],
+];
+
+export function shotFor(d: DeliveryRecord, rng: Rng): { shotAngle: number | null; shotDistance: number | null } {
+  const none = { shotAngle: null, shotDistance: null };
+  if (d.extraType === 'WIDE' || d.extraType === 'BYE' || d.extraType === 'LEG_BYE') return none;
+  if (d.isWicket && d.dismissalType !== 'CAUGHT' && d.dismissalType !== 'RUN_OUT') return none;
+  const zones = d.isSix ? SIX_ZONES : ZONES;
+  const [centre, spread] = pick(rng, zones.map((z) => [z, z[2]] as [typeof z, number]));
+  const angle = Math.round((centre + (rng() * 2 - 1) * spread + 360) % 360);
+  const between = (lo: number, hi: number) => Math.round(lo + rng() * (hi - lo));
+  let distance: number;
+  if (d.isSix) distance = between(108, 128);
+  else if (d.isBoundary) distance = 100;
+  else if (d.isWicket && d.dismissalType === 'CAUGHT') distance = rng() < 0.3 ? between(18, 40) : between(70, 96);
+  else if (d.batRuns === 0) {
+    if (rng() < 0.45) return none; // left alone or beaten
+    distance = between(8, 34);
+  } else if (d.batRuns === 1) distance = between(22, 58);
+  else if (d.batRuns === 2) distance = between(55, 84);
+  else distance = between(78, 95);
+  return { shotAngle: angle, shotDistance: distance };
+}
+
+/** Plain-English fielding region for an angle, used in descriptions. */
+export function shotRegion(angle: number): string {
+  const a = ((angle % 360) + 360) % 360;
+  if (a < 14 || a >= 346) return 'straight down the ground';
+  if (a < 44) return 'wide of long-off';
+  if (a < 80) return 'through the covers';
+  if (a < 118) return 'square on the off side';
+  if (a < 170) return 'down to third man';
+  if (a < 235) return 'fine on the leg side';
+  if (a < 280) return 'behind square on the leg side';
+  if (a < 318) return 'through midwicket';
+  return 'towards long-on';
+}
+
+/** Separate random stream for tracking data. */
+export function shotRngFor(matchSeed: number, seq: number): Rng {
+  return mulberry32(((matchSeed ^ 0x5bd1e995) * 31337 + seq * 104729) >>> 0);
+}

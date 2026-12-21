@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { oversString } from '../cricket/engine';
 import { notFound } from '../lib/errors';
 import { prisma } from '../lib/prisma';
+import { redis } from '../lib/redis';
+import { reactionKey, REACTIONS } from '../realtime/socketio';
 import { asyncHandler, optionalAuth, parse, requireAuth, requireRole } from '../middleware';
 import { askSchema, askTheMatch, SUGGESTED_QUESTIONS } from '../services/ask';
 import { chatSchema, listChat, postChat } from '../services/chat';
@@ -73,6 +75,7 @@ router.get(
       scorecard: buildScorecard(config, state),
       summaries: innings.filter((i) => i.summary).map((i) => i.summary),
       online: (await presenceTotals())[id] ?? 0,
+      reactions: await reactionTotals(id),
     });
   }),
 );
@@ -222,3 +225,8 @@ router.post(
 );
 
 export default router;
+
+async function reactionTotals(matchId: string): Promise<Record<string, number>> {
+  const raw = await redis.hgetall(reactionKey(matchId)).catch(() => ({}) as Record<string, string>);
+  return Object.fromEntries(REACTIONS.map((r) => [r, Number(raw[r] ?? 0)]));
+}

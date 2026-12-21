@@ -14,6 +14,8 @@ import { bus } from '../src/realtime/bus';
 import { processSummary } from '../src/services/jobs';
 import { stopQueues } from '../src/services/queue';
 import { createMatch, recordNextBall } from '../src/services/simulator';
+import { shotFor, shotRngFor } from '../src/cricket/generator';
+import { ballToDelivery } from '../src/services/matchData';
 import { ensureAdmin } from '../src/scripts/create-admin';
 
 type P = [name: string, role: 'BAT' | 'BOWL' | 'AR' | 'WK', bowlingRank: number | null];
@@ -192,6 +194,29 @@ export async function seed({ reset = false } = {}) {
   await simulateCompleted('m-kol-del', 'kol', 'del', 4, 'Eden Riverside, Kolkata', 9001, fans);
   await seedUpcoming();
   await seedDemo(fans);
+  await backfillShots();
+}
+
+/**
+ * Balls recorded before shot tracking existed get the same deterministic
+ * tracking data a new ball would (same random stream, same outcome rules).
+ * Only balls the batter hit are considered, so this is cheap once done.
+ */
+export async function backfillShots() {
+  const matches = await prisma.match.findMany({ select: { id: true, rngSeed: true } });
+  let n = 0;
+  for (const m of matches) {
+    const balls = await prisma.ball.findMany({
+      where: { matchId: m.id, shotAngle: null, OR: [{ batRuns: { gt: 0 } }, { dismissalType: { in: ['CAUGHT', 'RUN_OUT'] } }] },
+    });
+    for (const b of balls) {
+      const shot = shotFor(ballToDelivery(b), shotRngFor(m.rngSeed, b.seq));
+      if (shot.shotAngle == null) continue;
+      await prisma.ball.update({ where: { id: b.id }, data: shot });
+      n++;
+    }
+  }
+  if (n) console.log(`  shot tracking backfilled for ${n} deliveries`);
 }
 
 if (require.main === module) {
