@@ -8,7 +8,7 @@ import { reactionKey, REACTIONS } from '../realtime/socketio';
 import { asyncHandler, optionalAuth, parse, requireAuth, requireRole } from '../middleware';
 import { askSchema, askTheMatch, SUGGESTED_QUESTIONS } from '../services/ask';
 import { chatSchema, listChat, postChat } from '../services/chat';
-import { buildScoreboard, buildScorecard, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
+import { buildScoreboard, buildScorecard, getMoments, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
 import { getLeaderboard, getPredictionOverview, predictionSchema, submitPrediction } from '../services/predictions';
 import { controlSimulation, presenceTotals } from '../services/simulator';
 
@@ -98,6 +98,14 @@ router.get(
       include: { commentary: { select: { text: true, source: true } } },
     });
     res.json({ balls: rows.map((r) => replayedBallEvent(r, id)), lastSeq: exists.lastSeq, hasMore: rows.length === q.limit && rows[rows.length - 1].seq < exists.lastSeq });
+  }),
+);
+
+router.get(
+  '/:id/moments',
+  asyncHandler(async (req, res) => {
+    const id = parse(idParam, req.params.id);
+    res.json({ moments: await getMoments(id) });
   }),
 );
 

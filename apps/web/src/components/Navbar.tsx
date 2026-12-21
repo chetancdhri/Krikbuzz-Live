@@ -75,11 +75,11 @@ export function Navbar() {
           )}
           {mounted && user ? (
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-2 rounded-xl border border-line bg-white/[0.03] py-1 pl-1 pr-3 text-sm sm:flex">
+              <Link href="/me" aria-label="My profile" className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.03] p-1 text-sm transition hover:bg-white/[0.07] sm:pr-3">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-sky to-accent text-xs font-bold text-bg">{user.name[0]}</span>
-                <span className="max-w-[120px] truncate font-medium">{user.name}</span>
-                {user.role === 'admin' && <Shield className="h-3.5 w-3.5 text-gold" />}
-              </span>
+                <span className="hidden max-w-[120px] truncate font-medium sm:inline">{user.name}</span>
+                {user.role === 'admin' && <Shield className="hidden h-3.5 w-3.5 text-gold sm:block" />}
+              </Link>
               <button
                 onClick={() => {
                   logout();

@@ -36,6 +36,51 @@ test.describe('desktop', () => {
     await expect.poll(() => page.locator('svg[aria-label="Cricket field"]').last().locator('line').count(), { timeout: 10000 }).toBeGreaterThan(5);
   });
 
+  test('key moments, player card, share score card', async ({ page }) => {
+    await page.goto('/matches/demo');
+    await expect(page.getByText('Key moments')).toBeVisible();
+    const board = page.getByRole('region', { name: 'Scoreboard' });
+    const batter = board.getByRole('button').nth(1);
+    const name = (await batter.innerText()).trim();
+    await batter.click();
+    const card = page.getByRole('dialog', { name: `${name} player card` });
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Batting', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+
+    await board.getByRole('button', { name: 'Share' }).click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('menuitem', { name: 'Download score card' }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/^krikbuzz-demo-\d+-\d+\.png$/);
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile((await file.path())!);
+    expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]); // PNG signature
+    // the card never leaves the scoreboard scrolled sideways
+    expect(await board.evaluate((el) => el.scrollLeft)).toBe(0);
+  });
+
+  test('fan profile shows badges after signing up', async ({ page }) => {
+    await page.goto('/me');
+    await expect(page.getByText('Your fan profile')).toBeVisible();
+    await page.goto('/signup?next=/me');
+    await page.getByPlaceholder('Cricket Fan').fill('Profile E2E');
+    await page.getByPlaceholder('fan@example.com').fill(uniqueEmail());
+    await page.locator('input[type=password]').fill('SecurePassword123');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.waitForURL('**/me');
+    await expect(page.getByRole('heading', { name: 'Profile E2E' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Badges' })).toBeVisible();
+    await expect(page.getByText('No predictions yet')).toBeVisible();
+  });
+
+  test('API docs are served', async ({ request }) => {
+    const res = await request.get('http://localhost:4000/api/openapi.json');
+    expect(res.ok()).toBe(true);
+    expect((await res.json()).paths['/api/matches/{id}/balls']).toBeTruthy();
+  });
+
   test('all match tabs render', async ({ page }) => {
     await page.goto('/matches/demo');
     for (const tab of ['Scorecard', 'Stats', 'Predictions', 'Leaderboard', 'Fan Zone', 'Commentary']) {

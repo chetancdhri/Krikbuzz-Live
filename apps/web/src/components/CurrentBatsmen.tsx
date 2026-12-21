@@ -1,3 +1,4 @@
+import { PlayerLink } from './PlayerCard';
 import type { Scoreboard } from '@/lib/types';
 import { cn } from '@/lib/format';
 
@@ -32,7 +33,7 @@ export function CurrentBatsmen({ sb }: { sb: Scoreboard }) {
             b ? (
               <tr key={b.id} className={cn(i === 0 && 'border-b border-line')}>
                 <td className="py-1.5 font-semibold">
-                  {b.name}
+                  <PlayerLink id={b.id} name={b.name} />
                   {strike && <span className="ml-1 text-accent" aria-label="on strike">*</span>}
                 </td>
                 <td className="text-right font-bold">{b.runs}</td>

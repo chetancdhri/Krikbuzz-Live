@@ -40,3 +40,10 @@ export const useUi = create<UiState>()(
     { name: 'krikbuzz-ui', partialize: (s) => ({ notifications: s.notifications }) as UiState },
   ),
 );
+
+/** Which player's card is open (null = closed). */
+export const usePlayerSheet = create<{ playerId: string | null; open: (id: string) => void; close: () => void }>()((set) => ({
+  playerId: null,
+  open: (playerId) => set({ playerId }),
+  close: () => set({ playerId: null }),
+}));

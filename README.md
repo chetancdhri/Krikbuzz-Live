@@ -158,6 +158,8 @@ npm test
 | `predictions.test.ts` | valid, auth required, invalid bucket (400), duplicate (409), locked once the over starts, concurrent duplicates, exact/adjacent/wrong scoring exactly once, leaderboard pagination + tie-breaks |
 | `chat.test.ts` | valid message + persistence + realtime delivery, auth required, rate limit (429), abusive → 422 (stored BLOCKED, never broadcast), empty/oversized/non-string payloads, HTML stored as plain text |
 | `ai.test.ts` | template commentary per ball, fallback + recorded failure, invented numbers rejected, grounded LLM commentary, idempotent retries, hanging provider never blocks the score, grounded Ask answers, unsupported refusal, fabricating model ignored, follow-up context |
+| `visuals.test.ts` | shot tracking consistent with the result, crowd reactions (allowed set, rate limit, totals) |
+| `pro.test.ts` | key moments (fifty, partnership, team totals, big over, hat-trick across a wide, broken by a dot, not credited for a run out), badge targets and streaks, `/api/me/profile` auth + contents, OpenAPI spec covers every route, Swagger UI served |
 | `simulator.test.ts` | concurrent writers never duplicate/skip seq, scoreboard rebuilt from persisted balls, full match with innings transition and result, demo restart keeps seq increasing, leader lease, ≥ 1 ball per 3 s |
 
 End-to-end (needs the stack running on :3000/:4000; `PW_CHANNEL=chrome` uses an installed Chrome, otherwise run `npx playwright install chromium` once):
@@ -177,7 +179,17 @@ npm run loadtest -- --url ws://localhost:4000 --clients 50 --seconds 30 --reconn
 - **Celebrations:** SIX, FOUR, WICKET and match-won animations, shown only for balls that arrive live (never on page load or reconnect replay). Respects reduced motion.
 - **Crowd reactions:** six fixed emoji sent over Socket.IO (`reaction` event). The server rate-limits each connection (burst of 5, then 2 per second) and keeps running totals in Redis, returned as `reactions` on `GET /api/matches/:id`.
 
+- **Key moments:** fifties, hundreds, 50/100 partnerships, team milestones, hat-tricks, big overs (15+), wickets and innings ends, derived from stored balls by `apps/server/src/cricket/milestones.ts` (`GET /api/matches/:id/moments`). New ones are pushed live as `milestone` events; fifties, hundreds and hat-tricks get a celebration.
+- **Player cards:** click any player name for their match so far: batting line, personal shot map and scoring breakdown, bowling figures with runs per over, and their key moments. All from this match's records.
+- **Share:** the native share sheet on phones (copy elsewhere), copy link, or download a 1200×630 PNG score card drawn in the browser.
+- **Fan profile** (`/me`, `GET /api/me/profile`): points, live rank, accuracy, best streak, nine achievement badges with progress, and recent predictions with results. Badges are computed from stored predictions and chat on every request, so they can't drift from the data.
+
 Shot directions are simulated tracking data. Each ball stores `shotAngle` (degrees clockwise from straight, 90 = off side) and `shotDistance` (% of the boundary; over 100 is a six). They come from their own random stream, so match outcomes are unchanged. The seed backfills older balls with the same rules.
+
+## API docs and CI
+
+- **Interactive API docs:** `http://localhost:4000/api/docs` (Swagger UI, served from the API itself), spec at `/api/openapi.json` (OpenAPI 3.1, `apps/server/src/openapi.ts`). A test fails if a route is missing from the spec.
+- **CI:** `.github/workflows/ci.yml` runs on every push to `main` and every pull request: `npm ci`, Prisma generate, typecheck of server and web, the full server test suite against PostgreSQL 16 and Redis 7 service containers, and a production build.
 
 ## Deployment
 

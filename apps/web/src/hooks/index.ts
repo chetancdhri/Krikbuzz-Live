@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { connectMatch, hydrate, seedReactionTotals, sendReaction, useLive, type FloatingReaction } from '@/lib/live';
 import { useAuth } from '@/lib/store';
-import type { AskResponse, Bucket, ChatMessage, LeaderboardResponse, MatchDetail, MatchListItem, PredictionOverview } from '@/lib/types';
+import type { AskResponse, Bucket, ChatMessage, LeaderboardResponse, MatchDetail, MatchListItem, Moment, PredictionOverview } from '@/lib/types';
 
 export function useMatches() {
   return useQuery({ queryKey: ['matches'], queryFn: () => api<{ matches: MatchListItem[] }>('/api/matches').then((r) => r.matches), refetchInterval: 15000 });
@@ -120,4 +120,13 @@ export function useFanReactions(matchId: string) {
   const floating = useLive((s) => s.matches[matchId]?.floating ?? NO_FLOATING);
   const totals = useLive((s) => s.matches[matchId]?.reactionTotals);
   return { floating, totals: totals ?? {}, send: sendReaction };
+}
+
+/** Key moments, refetched when a milestone event arrives (and every over as a fallback). */
+export function useMoments(matchId: string, lastSeq: number) {
+  return useQuery({
+    queryKey: ['moments', matchId, Math.floor(lastSeq / 6)],
+    queryFn: () => api<{ moments: Moment[] }>(`/api/matches/${matchId}/moments`).then((r) => r.moments),
+    placeholderData: (p) => p,
+  });
 }

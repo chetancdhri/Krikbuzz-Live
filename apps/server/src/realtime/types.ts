@@ -20,4 +20,5 @@ export const REALTIME_EVENTS = [
   'wicket_alert',
   'innings_end',
   'match_status',
+  'milestone',
 ] as const;

@@ -1,4 +1,5 @@
 'use client';
+import { PlayerLink } from './PlayerCard';
 import { useState } from 'react';
 import { cn } from '@/lib/format';
 import type { ScorecardInnings } from '@/lib/types';
@@ -30,7 +31,7 @@ export function Scorecard({ innings }: { innings: ScorecardInnings[] }) {
             {inn.batting.map((b) => (
               <tr key={b.id} className={cn(b.atCrease && 'bg-accent/[0.04]')}>
                 <td className="px-4 py-2.5">
-                  <div className="font-semibold">{b.name}{b.onStrike && <span className="text-accent"> *</span>}</div>
+                  <div className="font-semibold"><PlayerLink id={b.id} name={b.name} />{b.onStrike && <span className="text-accent"> *</span>}</div>
                   <div className={cn('text-xs', b.isOut ? 'text-ink-muted' : 'text-accent')}>{b.isOut ? b.dismissal : b.atCrease ? 'batting' : 'not out'}</div>
                 </td>
                 <td className="px-2 text-right font-bold">{b.runs}</td>
@@ -64,7 +65,7 @@ export function Scorecard({ innings }: { innings: ScorecardInnings[] }) {
           <tbody className="tnum divide-y divide-line">
             {inn.bowling.map((b) => (
               <tr key={b.id}>
-                <td className="px-4 py-2.5 font-semibold">{b.name}</td>
+                <td className="px-4 py-2.5 font-semibold"><PlayerLink id={b.id} name={b.name} /></td>
                 <td className="px-2 text-right">{b.overs}</td>
                 <td className="px-2 text-right text-ink-muted">{b.maidens}</td>
                 <td className="px-2 text-right">{b.runs}</td>

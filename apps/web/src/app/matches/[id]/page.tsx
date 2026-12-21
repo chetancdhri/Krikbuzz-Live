@@ -8,6 +8,10 @@ import { Celebration } from '@/components/Celebration';
 import { FanReactions, FloatingReactions } from '@/components/FanReactions';
 import { FieldView } from '@/components/FieldView';
 import { WinPredictor } from '@/components/WinPredictor';
+import { KeyMoments } from '@/components/KeyMoments';
+import { PlayerCard } from '@/components/PlayerCard';
+import { ShareMenu } from '@/components/ShareMenu';
+import type { BallEvent, Team } from '@/lib/types';
 import { CricketBallLoader } from '@/components/ui';
 import { CommentaryFeed } from '@/components/CommentaryFeed';
 import { FanChat } from '@/components/FanChat';
@@ -59,7 +63,8 @@ export default function MatchPage() {
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {balls.length ? `${balls[balls.length - 1].label}: ${balls[balls.length - 1].description}` : ''}
       </p>
-      <Scoreboard sb={sb} match={data.match} online={online || data.online} overlay={<Celebration flash={flash} teams={data.teams} />} />
+      <Scoreboard sb={sb} match={data.match} online={online || data.online} overlay={<Celebration flash={flash} teams={data.teams} />} actions={<ShareMenu sb={sb} match={data.match} />} />
+      <PlayerCardHost matchId={id} lastSeq={sb.lastSeq} initial={data.scorecard} teams={data.teams} balls={balls} />
 
       <div className="relative grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <FloatingReactions matchId={id} />
@@ -90,7 +95,12 @@ export default function MatchPage() {
             ))}
           </div>
           <div className="panel overflow-hidden" role="tabpanel">
-            {tab === 'commentary' && <CommentaryFeed balls={balls} teams={data.teams} loading={loading} />}
+            {tab === 'commentary' && (
+              <>
+                <KeyMoments matchId={id} lastSeq={sb.lastSeq} />
+                <CommentaryFeed balls={balls} teams={data.teams} loading={loading} />
+              </>
+            )}
             {tab === 'scorecard' && <LiveScorecard matchId={id} lastSeq={sb.lastSeq} initial={data.scorecard} />}
             {tab === 'stats' && <MatchStatistics matchId={id} lastSeq={sb.lastSeq} balls={balls} teams={data.teams} innings={sb.innings.map((i) => ({ number: i.number, team: i.battingTeam.shortName }))} />}
             {tab === 'predictions' && <PredictionPanel matchId={id} sb={sb} />}
@@ -113,4 +123,9 @@ export default function MatchPage() {
 function LiveScorecard({ matchId, lastSeq, initial }: { matchId: string; lastSeq: number; initial: MatchDetail['scorecard'] }) {
   const { data } = useLiveScorecard(matchId, lastSeq, initial);
   return <Scorecard innings={data ?? initial} />;
+}
+
+function PlayerCardHost({ matchId, lastSeq, initial, teams, balls }: { matchId: string; lastSeq: number; initial: MatchDetail['scorecard']; teams: Team[]; balls: BallEvent[] }) {
+  const { data } = useLiveScorecard(matchId, lastSeq, initial);
+  return <PlayerCard matchId={matchId} teams={teams} scorecard={data ?? initial} balls={balls} lastSeq={lastSeq} />;
 }

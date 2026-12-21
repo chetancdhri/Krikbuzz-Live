@@ -15,11 +15,11 @@ import { create } from 'zustand';
 import { api } from './api';
 import { API_URL } from './config';
 import { useAuth, useUi } from './store';
-import type { BallEvent, ChatMessage, LeaderboardResponse, ReactionId, Scoreboard } from './types';
+import type { BallEvent, ChatMessage, LeaderboardResponse, Moment, ReactionId, Scoreboard } from './types';
 
 /** A celebration moment. Only raised for balls that arrive live, never on page load or replay. */
 export interface Flash {
-  kind: 'four' | 'six' | 'wicket' | 'win';
+  kind: 'four' | 'six' | 'wicket' | 'win' | 'milestone';
   seq: number;
   text: string;
   at: number;
@@ -198,6 +198,14 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
       }
       qc?.invalidateQueries({ queryKey: ['match', e.matchId] });
       qc?.invalidateQueries({ queryKey: ['matches'] });
+    });
+    s.on('milestone', (e: Moment & { matchId: string; moment: Moment['type'] }) => {
+      qc?.invalidateQueries({ queryKey: ['moments', e.matchId] });
+      if (!e.celebrate) return;
+      const text = e.moment === 'FIFTY' ? 'FIFTY!' : e.moment === 'HUNDRED' ? 'HUNDRED!' : 'HAT-TRICK!';
+      // shown just after the ball's own celebration
+      setTimeout(() => useLive.getState().patch(e.matchId, { flash: { kind: 'milestone', seq: e.seq, text, at: Date.now(), detail: e.text } }), 1600);
+      notify(e.title, e.text);
     });
     s.on('reaction', (e: { matchId: string; emoji: ReactionId }) => addFloating(e.matchId, e.emoji));
     s.on('presence', (e: { matchId: string; online: number }) => useLive.getState().patch(e.matchId, { online: e.online }));

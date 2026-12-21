@@ -12,8 +12,8 @@ import { sixMetres } from '@/lib/cricket';
 import type { Flash } from '@/lib/live';
 import type { Team } from '@/lib/types';
 
-const COLORS = { six: '#FFC857', four: '#00E5A8', wicket: '#FF5C7A', win: '#FFC857' } as const;
-const DURATION = { six: 2400, four: 2000, wicket: 2400, win: 4200 } as const;
+const COLORS = { six: '#FFC857', four: '#00E5A8', wicket: '#FF5C7A', win: '#FFC857', milestone: '#B794FF' } as const;
+const DURATION = { six: 2400, four: 2000, wicket: 2400, win: 4200, milestone: 3200 } as const;
 
 function CricketBall({ size = 22 }: { size?: number }) {
   return (
@@ -133,7 +133,10 @@ export function Celebration({ flash, teams }: { flash: Flash | null; teams: Team
               </motion.div>
             </>
           )}
-          {(visible.kind === 'six' || visible.kind === 'win') && !reduce && <Confetti color={color} count={visible.kind === 'win' ? 48 : 30} multi={visible.kind === 'win'} />}
+          {(visible.kind === 'six' || visible.kind === 'win' || visible.kind === 'milestone') && !reduce && <Confetti color={color} count={visible.kind === 'six' ? 30 : 48} multi={visible.kind !== 'six'} />}
+          {visible.kind === 'milestone' && !reduce && (
+            <motion.span className="absolute h-64 w-64 rounded-full border-2" style={{ borderColor: `${color}88` }} initial={{ scale: 0.2, opacity: 1 }} animate={{ scale: 2.4, opacity: 0 }} transition={{ duration: 1.4, ease: 'easeOut' }} />
+          )}
 
           <div className="relative flex flex-col items-center text-center">
             {visible.kind === 'wicket' && !reduce && <Stumps color={color} />}

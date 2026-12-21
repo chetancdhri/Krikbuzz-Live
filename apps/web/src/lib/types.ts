@@ -57,6 +57,9 @@ export interface MatchDetail {
   reactions?: Record<ReactionId, number>;
 }
 
+export type MomentType = 'WICKET' | 'FIFTY' | 'HUNDRED' | 'PARTNERSHIP' | 'TEAM' | 'HAT_TRICK' | 'BIG_OVER' | 'INNINGS_END';
+export interface Moment { seq: number; innings: number; label: string; score: string; type: MomentType; title: string; text: string; playerIds: string[]; celebrate: boolean }
+
 export type ReactionId = 'fire' | 'clap' | 'six' | 'wicket' | 'wow' | 'heart';
 
 export interface BallEvent {

@@ -1,3 +1,4 @@
+import { PlayerLink } from './PlayerCard';
 import type { Scoreboard } from '@/lib/types';
 
 export function CurrentBowler({ sb }: { sb: Scoreboard }) {
@@ -8,7 +9,7 @@ export function CurrentBowler({ sb }: { sb: Scoreboard }) {
       {b ? (
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
-            <div className="truncate font-semibold">{b.name}</div>
+            <PlayerLink id={b.id} name={b.name} className="block max-w-full font-semibold" />
             <div className="text-xs text-ink-muted">{sb.bowlingTeam.name}</div>
           </div>
           <div className="tnum text-right">

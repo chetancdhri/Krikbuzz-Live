@@ -18,7 +18,7 @@ export function LiveMatchBanner({ matchId = 'demo' }: { matchId?: string }) {
   const other = sb.innings.find((i) => i.number !== sb.currentInnings);
 
   return (
-    <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass relative overflow-hidden rounded-3xl">
+    <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="glass relative overflow-clip rounded-3xl">
       <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(700px 300px at 10% 0%, ${sb.battingTeam.color}30, transparent 60%), radial-gradient(600px 300px at 100% 100%, ${sb.bowlingTeam.color}22, transparent 60%)` }} />
       <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.3fr_1fr]">
         <div>

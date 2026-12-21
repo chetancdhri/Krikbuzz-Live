@@ -30,7 +30,7 @@ import { AppError, badRequest, notFound } from '../lib/errors';
 import { bus } from '../realtime/bus';
 import { hub } from '../realtime/hub';
 import type { OutEvent } from '../realtime/types';
-import { ballEvent, buildScoreboard, cacheMatchState, invalidateMatchCaches, loadMatchState } from './matchData';
+import { ballEvent, buildScoreboard, cacheMatchState, getMoments, invalidateMatchCaches, loadMatchState } from './matchData';
 import { enqueueCommentary, enqueueSummary } from './queue';
 import { reconcilePredictionScores, scoreOver } from './predictions';
 
@@ -221,6 +221,11 @@ export async function recordNextBall(
       reason: inn.endReason,
       target: res.state.innings[1]?.target ?? null,
     });
+  }
+  try {
+    for (const m of (await getMoments(res.match)).filter((x) => x.seq === d.seq)) events.push({ ...m, type: 'milestone', matchId, moment: m.type });
+  } catch (err) {
+    logger.warn({ err }, 'moments failed'); // never blocks the ball
   }
   if (res.state.completed) {
     events.push({ type: 'match_status', seq: d.seq, matchId, status: 'COMPLETED', result: res.state.result });

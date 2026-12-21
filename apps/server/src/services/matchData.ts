@@ -11,11 +11,13 @@ import {
 import type { InningsState, MatchConfig, MatchState, SequencedDelivery } from '../cricket/types';
 import { prisma, type Tx } from '../lib/prisma';
 import { notFound } from '../lib/errors';
+import { keyMoments, type Moment } from '../cricket/milestones';
 import { config as appConfig } from '../config';
 
 type Db = Tx | typeof prisma;
 
 const configCache = new Map<string, MatchConfig>();
+const momentCache = new Map<string, { key: string; moments: Moment[] }>();
 const stateCache = new Map<string, { key: string; state: MatchState }>();
 
 function configKey(m: Match) {
@@ -111,11 +113,13 @@ export function cacheMatchState(match: Match, state: MatchState) {
 
 export function invalidateMatchCaches(matchId?: string) {
   if (!matchId) {
+    momentCache.clear();
     stateCache.clear();
     configCache.clear();
     return;
   }
   stateCache.delete(matchId);
+  momentCache.delete(matchId);
   for (const k of configCache.keys()) if (k.startsWith(`${matchId}:`)) configCache.delete(k);
 }
 
@@ -309,4 +313,17 @@ export async function replaySources(matchId: string, since: number): Promise<str
 export function replayedBallEvent(b: Parameters<typeof ballEvent>[0], requestedMatchId: string) {
   const ev = ballEvent(b);
   return b.matchId === requestedMatchId ? ev : { ...ev, matchId: requestedMatchId, archivedMatchId: b.matchId };
+}
+
+// ───────────────────────────── key moments ────────────────────────────────
+/** Key moments for a match, recomputed from its balls and memoised per lastSeq. */
+export async function getMoments(matchOrId: Match | string, db: Db = prisma): Promise<Moment[]> {
+  const { match, config } = await loadMatchState(matchOrId, db);
+  const key = `${configKey(match)}:${match.lastSeq}`;
+  const hit = momentCache.get(match.id);
+  if (hit && hit.key === key) return hit.moments;
+  const balls = await db.ball.findMany({ where: { matchId: match.id }, orderBy: { seq: 'asc' } });
+  const moments = keyMoments(config, balls.map(ballToDelivery));
+  momentCache.set(match.id, { key, moments });
+  return moments;
 }

@@ -22,12 +22,12 @@ function AnimatedNumber({ value, className }: { value: number | string; classNam
   );
 }
 
-export function Scoreboard({ sb, match, online, overlay }: { sb: SB; match: MatchListItem; online: number; overlay?: ReactNode }) {
+export function Scoreboard({ sb, match, online, overlay, actions }: { sb: SB; match: MatchListItem; online: number; overlay?: ReactNode; actions?: ReactNode }) {
   const live = sb.status === 'LIVE';
   const other = sb.innings.find((i) => i.number !== sb.currentInnings);
 
   return (
-    <section className="glass relative overflow-hidden rounded-3xl" aria-label="Scoreboard">
+    <section className="glass relative overflow-clip rounded-3xl" aria-label="Scoreboard">
       <div className="pointer-events-none absolute inset-0 opacity-60" style={{ background: `radial-gradient(600px 240px at 0% 0%, ${sb.battingTeam.color}22, transparent 60%), radial-gradient(500px 220px at 100% 0%, ${sb.bowlingTeam.color}1a, transparent 60%)` }} />
       {/* stadium floodlights */}
       <div className="pointer-events-none absolute -left-24 -top-32 h-80 w-80 animate-floodlight rounded-full opacity-40" style={{ background: 'conic-gradient(from 140deg at 50% 50%, transparent 0deg, rgba(255,248,225,.16) 20deg, transparent 50deg)' }} />
@@ -44,6 +44,7 @@ export function Scoreboard({ sb, match, online, overlay }: { sb: SB; match: Matc
           <div className="flex items-center gap-4 text-xs text-ink-muted">
             <span className="hidden items-center gap-1.5 sm:flex"><MapPin className="h-3.5 w-3.5" />{match.venue}</span>
             <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-accent" /><span className="tnum">{online.toLocaleString()}</span> watching</span>
+            {actions}
           </div>
         </div>
 
