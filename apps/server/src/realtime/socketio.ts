@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Server } from 'socket.io';
-import { config } from '../config';
+import { config, isAllowedOrigin } from '../config';
 import { verifyToken } from '../lib/auth';
 import { metrics } from '../lib/metrics';
 import { prisma } from '../lib/prisma';
@@ -21,7 +21,7 @@ import { hub, type Connection } from './hub';
 export function attachSocketIo(server: HttpServer) {
   const io = new Server(server, {
     path: '/socket.io',
-    cors: { origin: config.corsOrigins.includes('*') ? true : config.corsOrigins },
+    cors: { origin: (origin, cb) => cb(null, isAllowedOrigin(origin)) },
     destroyUpgrade: false, // let /ws upgrades through to the native server
     maxHttpBufferSize: 8 * 1024,
   });

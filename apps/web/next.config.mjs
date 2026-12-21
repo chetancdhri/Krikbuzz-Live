@@ -5,7 +5,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
+  // Docker uses the standalone server; Vercel builds its own output
+  output: process.env.VERCEL ? undefined : 'standalone',
   // monorepo: trace dependencies from the repository root (hoisted node_modules)
   outputFileTracingRoot: path.join(here, '../..'),
   distDir: process.env.NEXT_DIST_DIR || '.next',

@@ -67,3 +67,15 @@ export const config = {
   demoMatchId: 'demo',
 };
 export type AppConfig = typeof config;
+
+/**
+ * CORS_ORIGINS entries are exact origins, "*" (any), or patterns with "*" standing for
+ * letters, digits and dashes, e.g. "https://krikbuzz-live*.vercel.app" for Vercel previews.
+ */
+const originRules = config.corsOrigins.map((o) =>
+  o === '*' ? /.*/ : new RegExp(`^${o.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]*')}$`, 'i'),
+);
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // same-origin, curl, native WS clients
+  return originRules.some((r) => r.test(origin));
+}

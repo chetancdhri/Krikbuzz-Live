@@ -171,6 +171,21 @@ npm run loadtest -- --url ws://localhost:4000 --clients 50 --seconds 30 --reconn
 
 ## Deployment
 
+### Render (API, PostgreSQL, Redis) + Vercel (web)
+
+1. **Render:** Dashboard → **New → Blueprint** → select this repo. [render.yaml](render.yaml) creates `krikbuzz-api` (Node), `krikbuzz-db` (PostgreSQL) and `krikbuzz-redis` (Key Value) in Singapore. When asked, set:
+   - `ADMIN_PASSWORD`: the admin password (example values are refused)
+   - `CORS_ORIGINS`: `https://<your-project>.vercel.app,https://<your-project>*.vercel.app` (the second entry covers preview deployments)
+   - `GROQ_API_KEY`: optional
+
+   Each start applies migrations and the idempotent seed, so the demo match is LIVE on the first boot. Check `https://<api>.onrender.com/api/health`.
+2. **Vercel:** **Add New → Project** → import this repo → set **Root Directory** to `apps/web` ([apps/web/vercel.json](apps/web/vercel.json) installs from the monorepo root) → add the environment variable `NEXT_PUBLIC_API_URL=https://<api>.onrender.com` → Deploy.
+3. If the Vercel URL differs from what you put in `CORS_ORIGINS`, update it on Render. The API restarts automatically.
+
+On Render's free plan the API sleeps after 15 minutes without traffic. The first visit then takes about a minute while it wakes up, and the simulator resumes. Free PostgreSQL expires after 30 days. Use the `starter` plans for an always-on demo.
+
+### Docker / any container platform
+
 1. Provision PostgreSQL 14+ and Redis 6+ (managed services are fine).
 2. Build the images: `docker build -f apps/server/Dockerfile --target runtime -t krikbuzz-api .`, `docker build -f apps/server/Dockerfile --target migrate -t krikbuzz-migrate .` and `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL= -t krikbuzz-web .` (use your API origin instead of an empty value if the web app and API are on different hosts).
 3. Run `krikbuzz-migrate` once per release (migrations + idempotent seed).

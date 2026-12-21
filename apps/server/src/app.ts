@@ -3,7 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
-import { config } from './config';
+import { config, isAllowedOrigin } from './config';
 import { logger } from './lib/logger';
 import { errorHandler, httpMetrics, notFoundHandler } from './middleware';
 import adminRoutes from './routes/admin';
@@ -18,7 +18,7 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes('*') || config.corsOrigins.includes(origin)),
+      origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
       credentials: false,
     }),
   );

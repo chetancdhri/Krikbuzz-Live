@@ -1,0 +1,78 @@
+# Render Blueprint: KRIKBUZZ LIVE API + PostgreSQL + Redis (Key Value).
+# The web app is deployed separately on Vercel (apps/web, see apps/web/vercel.json).
+#
+# Render dashboard → New → Blueprint → pick this repo. It asks for the `sync: false` values:
+#   ADMIN_PASSWORD  password for the admin account (example values are refused)
+#   CORS_ORIGINS    your Vercel URL(s), e.g. https://krikbuzz-live.vercel.app,https://krikbuzz-live*.vercel.app
+#   GROQ_API_KEY    optional; without it template commentary/answers are used
+#
+# Free plan notes: the API sleeps after 15 minutes without traffic (the simulator pauses and
+# resumes on the next request, ~1 minute cold start); free PostgreSQL expires after 30 days;
+# free Key Value is not persisted. Switch `plan: starter` for an always-on demo.
+
+databases:
+  - name: krikbuzz-db
+    plan: free
+    region: singapore
+    databaseName: krikbuzz
+    user: krikbuzz
+    ipAllowList: [] # private network only
+
+services:
+  - type: keyvalue
+    name: krikbuzz-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction # BullMQ must never lose queue keys
+    ipAllowList: [] # private network only
+
+  - type: web
+    name: krikbuzz-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /api/health
+    buildCommand: npm ci --include=dev -w apps/server --include-workspace-root && cd apps/server && npx prisma generate && npm run build
+    # migrations + idempotent seed (teams, demo match, admin) on every start, then the API.
+    # The simulator and AI workers run inside this one process (RUN_WORKERS=true).
+    startCommand: cd apps/server && npx prisma migrate deploy && node dist/prisma/seed.js && node dist/src/index.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: krikbuzz-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: krikbuzz-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@krikbuzz.live
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AI_PROVIDER
+        value: auto
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: AI_COMMENTARY
+        value: highlights
+      - key: AI_DAILY_REQUEST_BUDGET
+        value: "90"
+      - key: RUN_WORKERS
+        value: "true"
+      - key: SIM_AUTOSTART
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
