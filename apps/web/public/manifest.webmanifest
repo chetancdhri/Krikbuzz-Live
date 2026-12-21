@@ -1,0 +1,16 @@
+{
+  "name": "KRIKBUZZ LIVE",
+  "short_name": "KRIKBUZZ",
+  "description": "Every Ball. Every Moment. Every Fan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080B12",
+  "theme_color": "#080B12",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Live Centre", "url": "/matches/demo" }]
+}

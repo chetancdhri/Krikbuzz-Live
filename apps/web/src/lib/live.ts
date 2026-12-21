@@ -1,0 +1,206 @@
+'use client';
+/**
+ * Client-side live state + Socket.IO sync.
+ *
+ * Every match keeps `lastSeq`, the last ball applied. Incoming balls:
+ *   seq <= lastSeq      → duplicate, ignored
+ *   seq == lastSeq + 1  → applied
+ *   seq >  lastSeq + 1  → gap: missing balls are fetched from REST first
+ * so a sequence number is never silently skipped. On (re)connect we
+ * subscribe with since=lastSeq and the server replays what we missed.
+ */
+import type { QueryClient } from '@tanstack/react-query';
+import { io, type Socket } from 'socket.io-client';
+import { create } from 'zustand';
+import { api } from './api';
+import { API_URL } from './config';
+import { useAuth, useUi } from './store';
+import type { BallEvent, ChatMessage, LeaderboardResponse, Scoreboard } from './types';
+
+export interface Flash { kind: 'four' | 'six' | 'wicket'; seq: number; text: string }
+
+interface LiveMatch {
+  balls: BallEvent[];
+  lastSeq: number;
+  scoreboard: Scoreboard | null;
+  online: number;
+  flash: Flash | null;
+  initialised: boolean;
+}
+
+interface LiveState {
+  matches: Record<string, LiveMatch>;
+  get: (id: string) => LiveMatch;
+  patch: (id: string, p: Partial<LiveMatch> | ((m: LiveMatch) => Partial<LiveMatch>)) => void;
+}
+
+const empty = (): LiveMatch => ({ balls: [], lastSeq: 0, scoreboard: null, online: 0, flash: null, initialised: false });
+
+export const useLive = create<LiveState>()((set, get) => ({
+  matches: {},
+  get: (id) => get().matches[id] ?? empty(),
+  patch: (id, p) =>
+    set((s) => {
+      const cur = s.matches[id] ?? empty();
+      const next = typeof p === 'function' ? p(cur) : p;
+      return { matches: { ...s.matches, [id]: { ...cur, ...next } } };
+    }),
+}));
+
+const MAX_BALLS = 600;
+
+function applyBalls(matchId: string, incoming: BallEvent[]) {
+  useLive.getState().patch(matchId, (m) => {
+    let { lastSeq } = m;
+    const add: BallEvent[] = [];
+    for (const b of [...incoming].sort((a, z) => a.seq - z.seq)) {
+      if (b.seq <= lastSeq) continue;
+      add.push(b);
+      lastSeq = b.seq;
+    }
+    if (!add.length) return {};
+    const balls = [...m.balls, ...add].slice(-MAX_BALLS);
+    const last = add[add.length - 1];
+    const flash: Flash | null = last.wicket
+      ? { kind: 'wicket', seq: last.seq, text: 'WICKET!' }
+      : last.isSix && last.extraType === 'NONE'
+        ? { kind: 'six', seq: last.seq, text: 'SIX!' }
+        : last.isBoundary && last.extraType === 'NONE'
+          ? { kind: 'four', seq: last.seq, text: 'FOUR!' }
+          : m.flash;
+    return { balls, lastSeq, flash };
+  });
+}
+
+/** Initial REST hydration (balls + scoreboard). */
+export async function hydrate(matchId: string, scoreboard: Scoreboard | null) {
+  const res = await api<{ balls: BallEvent[]; lastSeq: number }>(`/api/matches/${matchId}/balls?since=0`);
+  useLive.getState().patch(matchId, (m) => (m.initialised ? {} : { balls: [], lastSeq: 0, initialised: true }));
+  applyBalls(matchId, res.balls);
+  if (scoreboard) setScoreboard(matchId, scoreboard);
+}
+
+function setScoreboard(matchId: string, sb: Scoreboard) {
+  useLive.getState().patch(matchId, (m) => (!m.scoreboard || sb.lastSeq >= m.scoreboard.lastSeq || sb.edition !== m.scoreboard.edition ? { scoreboard: sb } : {}));
+}
+
+// serialise gap fills per match
+const chains = new Map<string, Promise<void>>();
+function onBall(matchId: string, b: BallEvent) {
+  const prev = chains.get(matchId) ?? Promise.resolve();
+  const next = prev.then(async () => {
+    const { lastSeq, initialised } = useLive.getState().get(matchId);
+    if (!initialised) return;
+    if (b.seq <= lastSeq) return;
+    if (b.seq > lastSeq + 1) {
+      try {
+        const res = await api<{ balls: BallEvent[] }>(`/api/matches/${matchId}/balls?since=${lastSeq}&limit=1000`);
+        applyBalls(matchId, res.balls.filter((x) => x.seq < b.seq));
+      } catch {
+        /* the next reconnect replay will fill it */
+      }
+    }
+    applyBalls(matchId, [b]);
+  });
+  chains.set(matchId, next.catch(() => {}));
+}
+
+function notify(title: string, body: string) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (!useUi.getState().notifications || Notification.permission !== 'granted') return;
+  try {
+    navigator.serviceWorker?.ready
+      .then((reg) => reg.showNotification(title, { body, icon: '/icons/icon.svg', tag: `krik-${title}` }))
+      .catch(() => new Notification(title, { body }));
+  } catch {
+    /* ignore */
+  }
+}
+
+let socket: Socket | null = null;
+let socketToken: string | null = null;
+let current: string | null = null;
+let qc: QueryClient | null = null;
+
+export function connectMatch(matchId: string, queryClient: QueryClient) {
+  qc = queryClient;
+  current = matchId;
+  const token = useAuth.getState().token;
+  if (socket && socketToken !== token) {
+    socket.disconnect();
+    socket = null;
+  }
+  if (!socket) {
+    socketToken = token;
+    // empty API_URL = same origin (behind the load balancer)
+    socket = io(API_URL || undefined, { transports: ['websocket', 'polling'], auth: token ? { token } : {}, reconnectionDelayMax: 5000 });
+    const s = socket;
+    useUi.getState().setConnection('connecting');
+    s.on('connect', () => {
+      useUi.getState().setConnection('live');
+      if (current) s.emit('subscribe', { matchId: current, since: useLive.getState().get(current).lastSeq });
+    });
+    s.on('disconnect', () => useUi.getState().setConnection('reconnecting'));
+    s.io.on('reconnect_attempt', () => useUi.getState().setConnection('reconnecting'));
+    s.on('connect_error', () => useUi.getState().setConnection(navigator.onLine ? 'reconnecting' : 'offline'));
+
+    s.on('ball', (b: BallEvent) => onBall(b.matchId, b));
+    s.on('score_update', (e: { matchId: string; scoreboard: Scoreboard }) => {
+      setScoreboard(e.matchId, e.scoreboard);
+      qc?.invalidateQueries({ queryKey: ['match', e.matchId], refetchType: 'none' });
+      scheduleDetailRefresh(e.matchId);
+    });
+    s.on('commentary_update', (e: { matchId: string; seq: number; text: string; source: string }) => {
+      useLive.getState().patch(e.matchId, (m) => ({
+        balls: m.balls.map((b) => (b.seq === e.seq ? { ...b, commentary: e.text, commentarySource: e.source } : b)),
+      }));
+    });
+    s.on('chat_message', (e: ChatMessage & { message: ChatMessage }) => {
+      qc?.setQueryData<ChatMessage[]>(['chat', e.matchId], (old) => (old && !old.some((m) => m.id === e.id) ? [...old, e.message].slice(-200) : old));
+    });
+    s.on('leaderboard_update', (e: LeaderboardResponse & { matchId: string; entries: LeaderboardResponse['leaderboard'] }) => {
+      qc?.invalidateQueries({ queryKey: ['leaderboard', e.matchId] });
+    });
+    s.on('prediction_update', (e: { matchId: string }) => {
+      qc?.invalidateQueries({ queryKey: ['predictions', e.matchId] });
+    });
+    s.on('wicket_alert', (e: { description: string }) => notify('Wicket!', e.description));
+    s.on('innings_end', (e: { matchId: string; innings: number; runs: number; wickets: number; overs: string }) => {
+      notify(`Innings ${e.innings} complete`, `${e.runs}/${e.wickets} in ${e.overs} overs`);
+      scheduleDetailRefresh(e.matchId);
+    });
+    s.on('innings_summary', (e: { matchId: string }) => qc?.invalidateQueries({ queryKey: ['match', e.matchId] }));
+    s.on('match_status', (e: { matchId: string; status: string; result?: string }) => {
+      if (e.status === 'COMPLETED') notify('Match finished', e.result ?? 'Full time');
+      if (e.status === 'RESET') {
+        // new demo edition: seq continues, but the scorecard starts over
+        useLive.getState().patch(e.matchId, { balls: [], scoreboard: null, flash: null });
+      }
+      qc?.invalidateQueries({ queryKey: ['match', e.matchId] });
+      qc?.invalidateQueries({ queryKey: ['matches'] });
+    });
+    s.on('presence', (e: { matchId: string; online: number }) => useLive.getState().patch(e.matchId, { online: e.online }));
+  } else if (socket.connected) {
+    socket.emit('subscribe', { matchId, since: useLive.getState().get(matchId).lastSeq });
+  }
+  return () => {
+    if (current === matchId) current = null;
+  };
+}
+
+const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function scheduleDetailRefresh(matchId: string) {
+  if (refreshTimers.has(matchId)) return;
+  refreshTimers.set(
+    matchId,
+    setTimeout(() => {
+      refreshTimers.delete(matchId);
+      qc?.invalidateQueries({ queryKey: ['match', matchId] });
+    }, 1500),
+  );
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => socket?.connect());
+  window.addEventListener('offline', () => useUi.getState().setConnection('offline'));
+}

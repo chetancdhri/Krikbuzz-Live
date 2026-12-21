@@ -1,0 +1,158 @@
+/**
+ * Realistic delivery generator. Given the current state it picks a bowler
+ * (respecting "no consecutive overs" and the per-bowler over quota) and an
+ * outcome drawn from phase-dependent T20 distributions.
+ *
+ * Randomness comes from a seeded PRNG (mulberry32) keyed on the match seed and
+ * the next seq, so a given match is fully reproducible.
+ */
+import { BALLS_PER_OVER, currentInnings } from './engine';
+import type { DeliveryRecord, DismissalType, ExtraType, MatchConfig, MatchState } from './types';
+
+export type Rng = () => number;
+
+export function mulberry32(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function rngFor(matchSeed: number, seq: number): Rng {
+  return mulberry32((matchSeed * 100003 + seq * 7919) >>> 0);
+}
+
+function pick<T>(rng: Rng, weighted: Array<[T, number]>): T {
+  const total = weighted.reduce((s, [, w]) => s + w, 0);
+  let r = rng() * total;
+  for (const [v, w] of weighted) {
+    if ((r -= w) < 0) return v;
+  }
+  return weighted[weighted.length - 1][0];
+}
+
+export function maxOversPerBowler(oversPerInnings: number): number {
+  return Math.max(1, Math.ceil(oversPerInnings / 5));
+}
+
+export function chooseBowler(state: MatchState, config: MatchConfig, rng: Rng): string {
+  const inn = currentInnings(state);
+  if (inn.currentBowlerId) return inn.currentBowlerId;
+  const team = config.teams[inn.bowlingTeamId];
+  const quota = maxOversPerBowler(config.oversPerInnings);
+  const oversBy = (id: string) => inn.overs.filter((o) => o.bowlerId === id).length;
+  const bowlers = team.players.filter((p) => p.bowlingRank != null);
+  let eligible = bowlers.filter((p) => p.id !== inn.lastOverBowlerId && oversBy(p.id) < quota);
+  if (eligible.length === 0) eligible = team.players.filter((p) => p.id !== inn.lastOverBowlerId);
+  return pick(
+    rng,
+    eligible.map((p) => [p.id, (10 - Math.min(9, p.bowlingRank ?? 9)) * (quota - Math.min(quota - 0.5, oversBy(p.id)))]),
+  );
+}
+
+type Phase = 'powerplay' | 'middle' | 'death';
+
+function phaseFor(over: number, overs: number): Phase {
+  if (over < Math.min(6, Math.ceil(overs * 0.3))) return 'powerplay';
+  if (over >= overs - Math.max(1, Math.floor(overs * 0.2))) return 'death';
+  return 'middle';
+}
+
+const RUNS: Record<Phase, Array<[number, number]>> = {
+  powerplay: [[0, 38], [1, 30], [2, 8], [3, 1], [4, 17], [6, 6]],
+  middle: [[0, 34], [1, 39], [2, 10], [3, 1], [4, 11], [6, 5]],
+  death: [[0, 28], [1, 33], [2, 10], [3, 1], [4, 17], [6, 11]],
+};
+
+const WICKET_RATE: Record<Phase, number> = { powerplay: 0.045, middle: 0.042, death: 0.065 };
+
+export function generateDelivery(state: MatchState, config: MatchConfig, rng: Rng): DeliveryRecord {
+  const inn = currentInnings(state);
+  if (inn.completed || state.completed) throw new Error('cannot bowl: innings/match complete');
+  const bowlerId = chooseBowler(state, config, rng);
+  const over = Math.floor(inn.legalBalls / BALLS_PER_OVER);
+  const phase = phaseFor(over, config.oversPerInnings);
+  const base: DeliveryRecord = {
+    innings: inn.number,
+    over,
+    ball: inn.ballsInCurrentOver + 1,
+    legalDelivery: true,
+    strikerId: inn.strikerId!,
+    nonStrikerId: inn.nonStrikerId!,
+    bowlerId,
+    batRuns: 0,
+    extraType: 'NONE',
+    extraRuns: 0,
+    totalRuns: 0,
+    isBoundary: false,
+    isSix: false,
+    isWicket: false,
+    dismissalType: null,
+    dismissedPlayerId: null,
+    fielderId: null,
+  };
+
+  const bowlingTeam = config.teams[inn.bowlingTeamId].players;
+  const fielders = bowlingTeam.filter((p) => p.id !== bowlerId);
+  const keeper = bowlingTeam.find((p) => p.role === 'WK') ?? fielders[0];
+
+  const kind = pick<ExtraType | 'WICKET' | 'BAT'>(rng, [
+    ['WIDE', 0.03],
+    ['NO_BALL', 0.01],
+    ['BYE', 0.01],
+    ['LEG_BYE', 0.02],
+    ['WICKET', WICKET_RATE[phase]],
+    ['BAT', 1 - 0.07 - WICKET_RATE[phase]],
+  ]);
+
+  const finish = (d: DeliveryRecord): DeliveryRecord => {
+    d.totalRuns = d.batRuns + d.extraRuns;
+    d.legalDelivery = d.extraType !== 'WIDE' && d.extraType !== 'NO_BALL';
+    return d;
+  };
+
+  switch (kind) {
+    case 'WIDE': {
+      const extra = pick(rng, [[0, 85], [1, 10], [4, 5]]);
+      return finish({ ...base, extraType: 'WIDE', extraRuns: 1 + extra, isBoundary: extra === 4 });
+    }
+    case 'NO_BALL': {
+      const bat = pick(rng, RUNS[phase]);
+      return finish({ ...base, extraType: 'NO_BALL', extraRuns: 1, batRuns: bat, isBoundary: bat >= 4, isSix: bat === 6 });
+    }
+    case 'BYE':
+    case 'LEG_BYE': {
+      const r = pick(rng, [[1, 72], [2, 10], [4, 18]]);
+      return finish({ ...base, extraType: kind, extraRuns: r, isBoundary: r === 4 });
+    }
+    case 'WICKET': {
+      const type = pick<DismissalType>(rng, [
+        ['CAUGHT', 55],
+        ['BOWLED', 18],
+        ['LBW', 14],
+        ['RUN_OUT', 8],
+        ['STUMPED', 4],
+        ['HIT_WICKET', 1],
+      ]);
+      const d: DeliveryRecord = { ...base, isWicket: true, dismissalType: type, dismissedPlayerId: base.strikerId };
+      if (type === 'CAUGHT') d.fielderId = rng() < 0.08 ? bowlerId : fielders[Math.floor(rng() * fielders.length)].id;
+      if (type === 'STUMPED') d.fielderId = keeper.id;
+      if (type === 'RUN_OUT') {
+        d.fielderId = fielders[Math.floor(rng() * fielders.length)].id;
+        d.batRuns = rng() < 0.5 ? 1 : 0;
+        // after an odd number of completed runs the batters have crossed;
+        // either batter can be run out
+        d.dismissedPlayerId = rng() < 0.6 ? base.strikerId : base.nonStrikerId;
+      }
+      return finish(d);
+    }
+    default: {
+      const runs = pick(rng, RUNS[phase]);
+      return finish({ ...base, batRuns: runs, isBoundary: runs === 4 || runs === 6, isSix: runs === 6 });
+    }
+  }
+}

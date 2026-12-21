@@ -1,0 +1,27 @@
+# dependencies & build output
+node_modules
+.next
+.next-build
+dist
+*.tsbuildinfo
+next-env.d.ts
+
+# local secrets and env (see .env.example / apps/web/.env.example)
+.env
+.env.*
+!.env.example
+apps/web/.env.local
+
+# local tools and data downloaded/created for development
+.tools
+.data
+
+# test output
+coverage
+playwright-report
+test-results
+
+# editor / agent local config
+.claude
+.DS_Store
+*.log
