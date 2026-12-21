@@ -8,7 +8,7 @@ import { reactionKey, REACTIONS } from '../realtime/socketio';
 import { asyncHandler, optionalAuth, parse, requireAuth, requireRole } from '../middleware';
 import { askSchema, askTheMatch, SUGGESTED_QUESTIONS } from '../services/ask';
 import { chatSchema, listChat, postChat } from '../services/chat';
-import { ballEvent, buildScoreboard, buildScorecard, loadMatchState } from '../services/matchData';
+import { buildScoreboard, buildScorecard, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
 import { getLeaderboard, getPredictionOverview, predictionSchema, submitPrediction } from '../services/predictions';
 import { controlSimulation, presenceTotals } from '../services/simulator';
 
@@ -90,13 +90,14 @@ router.get(
     );
     const exists = await prisma.match.findUnique({ where: { id }, select: { id: true, lastSeq: true } });
     if (!exists) throw notFound('Match not found');
+    const sources = await replaySources(id, q.since);
     const rows = await prisma.ball.findMany({
-      where: { matchId: id, seq: { gt: q.since } },
+      where: { matchId: sources.length === 1 ? id : { in: sources }, seq: { gt: q.since } },
       orderBy: { seq: 'asc' },
       take: q.limit,
       include: { commentary: { select: { text: true, source: true } } },
     });
-    res.json({ balls: rows.map(ballEvent), lastSeq: exists.lastSeq, hasMore: rows.length === q.limit && rows[rows.length - 1].seq < exists.lastSeq });
+    res.json({ balls: rows.map((r) => replayedBallEvent(r, id)), lastSeq: exists.lastSeq, hasMore: rows.length === q.limit && rows[rows.length - 1].seq < exists.lastSeq });
   }),
 );
 

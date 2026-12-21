@@ -11,6 +11,7 @@ import {
 import type { InningsState, MatchConfig, MatchState, SequencedDelivery } from '../cricket/types';
 import { prisma, type Tx } from '../lib/prisma';
 import { notFound } from '../lib/errors';
+import { config as appConfig } from '../config';
 
 type Db = Tx | typeof prisma;
 
@@ -284,3 +285,28 @@ export function ballEvent(b: Ball & { commentary?: { text: string; source: strin
 export type BallEvent = ReturnType<typeof ballEvent>;
 
 export type MatchWithTeams = Prisma.MatchGetPayload<{ include: { homeTeam: true; awayTeam: true } }>;
+
+/**
+ * Which match rows hold the balls after `since` for a replay. The demo loops
+ * forever: when an edition ends it is archived under "demo-e<n>-<stamp>" and a
+ * new edition continues the same seq under "demo". A fan who was offline over
+ * that restart still needs the last balls of the old edition, so a reconnect
+ * (since > 0) also reads archived editions that have balls after `since`.
+ * since = 0 means "a new viewer": only the current match.
+ */
+export async function replaySources(matchId: string, since: number): Promise<string[]> {
+  if (matchId !== appConfig.demoMatchId || since <= 0) return [matchId];
+  const archived = await prisma.match.findMany({
+    where: { id: { startsWith: `${matchId}-e` }, lastSeq: { gt: since } },
+    select: { id: true },
+    orderBy: { lastSeq: 'asc' },
+    take: 3,
+  });
+  return [...archived.map((a) => a.id), matchId];
+}
+
+/** A replayed ball, labelled with the match the client asked for. */
+export function replayedBallEvent(b: Parameters<typeof ballEvent>[0], requestedMatchId: string) {
+  const ev = ballEvent(b);
+  return b.matchId === requestedMatchId ? ev : { ...ev, matchId: requestedMatchId, archivedMatchId: b.matchId };
+}

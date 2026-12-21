@@ -3,7 +3,7 @@ import { acquireOrRenew, release } from '../src/lib/lock';
 import { prisma } from '../src/lib/prisma';
 import { loadMatchState } from '../src/services/matchData';
 import { recordNextBall, restartDemo, simulator } from '../src/services/simulator';
-import { boot, bowl, connectWs, resetData, shutdown, sleep } from './helpers';
+import { api, boot, bowl, connectWs, resetData, shutdown, sleep } from './helpers';
 
 beforeAll(boot);
 afterAll(shutdown);
@@ -61,6 +61,31 @@ describe('simulator', () => {
     await c.waitFor((m) => m.length === 2);
     expect(c.seqs()).toEqual([old.lastSeq + 1, old.lastSeq + 2]);
     c.close();
+  });
+
+  it('a fan offline across a demo restart still gets every missed ball, in order', async () => {
+    await resetData({ overs: 1 });
+    while (await recordNextBall('demo', { force: true, skipJobs: true }));
+    const old = (await prisma.match.findUnique({ where: { id: 'demo' } }))!;
+    const since = old.lastSeq - 3; // last seen 3 balls before the old edition ended
+    await restartDemo('auto');
+    await bowl(2);
+    const want = [since + 1, since + 2, since + 3, old.lastSeq + 1, old.lastSeq + 2];
+
+    // WebSocket reconnect replay
+    const c = await connectWs(`matchId=demo&since=${since}`);
+    await c.waitFor((m) => m.filter((x) => x.type === 'ball').length >= 5);
+    expect(c.seqs()).toEqual(want);
+    expect(c.balls().every((b) => b.matchId === 'demo')).toBe(true);
+    c.close();
+
+    // REST catch-up gives the same
+    const res = await api().get(`/api/matches/demo/balls?since=${since}`);
+    expect(res.body.balls.map((b: { seq: number }) => b.seq)).toEqual(want);
+
+    // a brand-new viewer (since=0) only sees the current edition
+    const fresh = await api().get('/api/matches/demo/balls?since=0');
+    expect(fresh.body.balls.map((b: { seq: number }) => b.seq)).toEqual([old.lastSeq + 1, old.lastSeq + 2]);
   });
 
   it('leader lease: only one owner at a time', async () => {

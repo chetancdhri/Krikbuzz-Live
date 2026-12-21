@@ -18,8 +18,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="font-sans">
         <Providers>
+          <a href="#main" className="sr-only z-50 rounded-xl bg-accent px-4 py-2 font-semibold text-bg focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
           <Navbar />
-          <main className="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6">{children}</main>
+          <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 pb-10 pt-6 outline-none sm:px-6">{children}</main>
           <Footer />
         </Providers>
       </body>

@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import { metrics } from '../lib/metrics';
-import { ballEvent, buildScoreboard, loadMatchState } from '../services/matchData';
+import { buildScoreboard, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
 import type { BusMessage, OutEvent } from './types';
 
 export interface Connection {
@@ -123,9 +123,10 @@ export class ConnectionHub {
 
   private async sendRange(conn: Connection, fromExclusive: number, toInclusive: number, counter: 'replayedBalls' | 'gapFills') {
     let cursor = fromExclusive;
+    const sources = await replaySources(conn.matchId, fromExclusive);
     while (!conn.closed && cursor < toInclusive) {
       const rows = await prisma.ball.findMany({
-        where: { matchId: conn.matchId, seq: { gt: cursor, lte: toInclusive } },
+        where: { matchId: sources.length === 1 ? sources[0] : { in: sources }, seq: { gt: cursor, lte: toInclusive } },
         orderBy: { seq: 'asc' },
         take: PAGE,
         include: { commentary: { select: { text: true, source: true } } },
@@ -133,14 +134,14 @@ export class ConnectionHub {
       if (rows.length === 0) break;
       for (const r of rows) {
         if (r.seq <= conn.lastSent) continue;
-        this.safeSend(conn, ballEvent(r));
+        this.safeSend(conn, replayedBallEvent(r, conn.matchId));
         conn.lastSent = r.seq;
         metrics.ws[counter]++;
       }
       cursor = rows[rows.length - 1].seq;
     }
-    // seqs in the range that no longer exist for this match (archived demo
-    // edition) are legitimately absent: advance past them.
+    // seqs older than the archived editions we keep replaying (more than
+    // three loops ago) are no longer served: advance past them.
     if (conn.lastSent < toInclusive) conn.lastSent = toInclusive;
   }
 

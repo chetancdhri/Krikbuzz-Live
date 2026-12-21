@@ -55,6 +55,10 @@ export default function MatchPage() {
 
   return (
     <div className="space-y-6">
+      {/* screen readers hear each delivery as it happens */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {balls.length ? `${balls[balls.length - 1].label}: ${balls[balls.length - 1].description}` : ''}
+      </p>
       <Scoreboard sb={sb} match={data.match} online={online || data.online} overlay={<Celebration flash={flash} teams={data.teams} />} />
 
       <div className="relative grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
