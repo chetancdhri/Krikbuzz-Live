@@ -173,7 +173,7 @@ describe('API: moments, profile, docs', () => {
     const routes = [
       '/api/health', '/api/auth/signup', '/api/auth/login', '/api/auth/me', '/api/me/profile', '/api/feed',
       '/api/matches', '/api/matches/:id', '/api/matches/:id/balls', '/api/matches/:id/moments', '/api/matches/:id/stats',
-      '/api/matches/:id/leaderboard', '/api/matches/:id/predictions', '/api/matches/:id/chat', '/api/matches/:id/ask',
+      '/api/matches/:id/leaderboard', '/api/matches/:id/predictions', '/api/matches/:id/chat', '/api/matches/:id/poll', '/api/matches/:id/ask',
       '/api/matches/:id/ask/suggestions', '/api/matches/:id/simulate',
       ...['overview', 'metrics', 'balls', 'predictions', 'moderation', 'commentary-failures', 'audit'].map((p) => `/api/admin/${p}`),
     ];

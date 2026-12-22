@@ -89,3 +89,6 @@ export interface PredictionOverview {
 }
 
 export interface AskResponse { answer: string; intent: string; supported: boolean; grounded: boolean; source: string; suggestions?: string[] }
+
+export interface PollOption { id: string; label: string; shortName: string; color: string; votes: number; pct: number }
+export interface PollView { id: string; question: string; open: boolean; total: number; options: PollOption[]; mine: string | null; winnerTeamId: string | null }

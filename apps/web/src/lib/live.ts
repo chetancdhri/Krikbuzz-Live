@@ -15,7 +15,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { API_URL } from './config';
 import { useAuth, useUi } from './store';
-import type { BallEvent, ChatMessage, LeaderboardResponse, Moment, ReactionId, Scoreboard } from './types';
+import type { BallEvent, ChatMessage, LeaderboardResponse, Moment, PollView, ReactionId, Scoreboard } from './types';
 
 /** A celebration moment. Only raised for balls that arrive live, never on page load or replay. */
 export interface Flash {
@@ -198,6 +198,7 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
       }
       qc?.invalidateQueries({ queryKey: ['match', e.matchId] });
       qc?.invalidateQueries({ queryKey: ['matches'] });
+      qc?.invalidateQueries({ queryKey: ['poll', e.matchId] });
     });
     s.on('milestone', (e: Moment & { matchId: string; moment: Moment['type'] }) => {
       qc?.invalidateQueries({ queryKey: ['moments', e.matchId] });
@@ -208,6 +209,10 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
       notify(e.title, e.text);
     });
     s.on('reaction', (e: { matchId: string; emoji: ReactionId }) => addFloating(e.matchId, e.emoji));
+    s.on('poll_update', (e: { matchId: string; poll: Omit<PollView, 'mine'> }) => {
+      // totals are shared; keep this fan's own pick from their last fetch
+      qc?.setQueriesData<PollView>({ queryKey: ['poll', e.matchId] }, (old) => (old ? { ...e.poll, mine: old.mine } : old));
+    });
     s.on('presence', (e: { matchId: string; online: number }) => useLive.getState().patch(e.matchId, { online: e.online }));
   } else if (socket.connected) {
     socket.emit('subscribe', { matchId, since: useLive.getState().get(matchId).lastSeq });

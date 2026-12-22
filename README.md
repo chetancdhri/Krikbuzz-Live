@@ -160,6 +160,7 @@ npm test
 | `ai.test.ts` | template commentary per ball, fallback + recorded failure, invented numbers rejected, grounded LLM commentary, idempotent retries, hanging provider never blocks the score, grounded Ask answers, unsupported refusal, fabricating model ignored, follow-up context |
 | `visuals.test.ts` | shot tracking consistent with the result, crowd reactions (allowed set, rate limit, totals) |
 | `pro.test.ts` | key moments (fifty, partnership, team totals, big over, hat-trick across a wide, broken by a dot, not credited for a run out), badge targets and streaks, `/api/me/profile` auth + contents, OpenAPI spec covers every route, Swagger UI served |
+| `poll.test.ts` | who-will-win poll: percentages add to 100, login required, one vote per fan (switchable), other teams rejected, closed after the match, `poll_update` pushed to the room without the voter |
 | `simulator.test.ts` | concurrent writers never duplicate/skip seq, scoreboard rebuilt from persisted balls, full match with innings transition and result, demo restart keeps seq increasing, leader lease, ≥ 1 ball per 3 s |
 
 End-to-end (needs the stack running on :3000/:4000; `PW_CHANNEL=chrome` uses an installed Chrome, otherwise run `npx playwright install chromium` once):
@@ -185,6 +186,18 @@ npm run loadtest -- --url ws://localhost:4000 --clients 50 --seconds 30 --reconn
 - **Fan profile** (`/me`, `GET /api/me/profile`): points, live rank, accuracy, best streak, nine achievement badges with progress, and recent predictions with results. Badges are computed from stored predictions and chat on every request, so they can't drift from the data.
 
 Shot directions are simulated tracking data. Each ball stores `shotAngle` (degrees clockwise from straight, 90 = off side) and `shotDistance` (% of the boundary; over 100 is a six). They come from their own random stream, so match outcomes are unchanged. The seed backfills older balls with the same rules.
+
+## Match centre tabs
+
+Commentary · **Highlights** · Scorecard · **Squads** · Stats · **Matchups** · Predictions · Leaderboard · Fan Zone · **Info**. The active tab is kept in the URL (`/matches/demo?tab=squads`), so a tab can be shared or reloaded, and the tab strip follows the WAI-ARIA tabs pattern (arrow keys, Home and End).
+
+- **Highlights:** every four, six and wicket, filterable by kind and innings, with an auto-playing reel that replays each shot on the ground alongside its commentary.
+- **Squads:** both XIs in batting order with role, live status (on strike, batting, how out, yet to bat) and their figures so far.
+- **Matchups:** a batter vs bowler heatmap for each innings: runs (balls) per pairing, coloured by strike rate, with dismissals ringed. Click a cell for dots, 4s, 6s and strike rate; "batter on top" and "bowler on top" call out the standout duels (minimum 4 balls).
+- **Info:** venue, format, toss and status, plus powerplay, middle-overs and death-overs splits for each innings.
+- **Fan poll** (Fan Zone): "Who will win?" with live bars. One vote per fan (`PollVote`, unique per match and user), switchable until the match ends, pushed to everyone as `poll_update`. `GET/POST /api/matches/:id/poll`.
+
+Highlights, Squads, Matchups and Info are computed in the browser from the stored balls and scorecard the page already loads (`apps/web/src/lib/insights.ts`), so they add no extra API calls.
 
 ## API docs and CI
 

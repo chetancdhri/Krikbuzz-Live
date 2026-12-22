@@ -10,6 +10,7 @@ import { askSchema, askTheMatch, SUGGESTED_QUESTIONS } from '../services/ask';
 import { chatSchema, listChat, postChat } from '../services/chat';
 import { buildScoreboard, buildScorecard, getMoments, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
 import { getLeaderboard, getPredictionOverview, predictionSchema, submitPrediction } from '../services/predictions';
+import { getPoll, pollVoteSchema, votePoll } from '../services/poll';
 import { controlSimulation, presenceTotals } from '../services/simulator';
 
 const router = Router();
@@ -201,6 +202,25 @@ router.post(
     const { text } = parse(chatSchema, req.body);
     const message = await postChat(req.user!, id, text);
     res.status(201).json({ message });
+  }),
+);
+
+router.get(
+  '/:id/poll',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const id = parse(idParam, req.params.id);
+    res.json({ poll: await getPoll(id, req.user?.id) });
+  }),
+);
+
+router.post(
+  '/:id/poll',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const { choice } = parse(pollVoteSchema, req.body);
+    res.json({ poll: await votePoll(req.user!.id, id, choice) });
   }),
 );
 

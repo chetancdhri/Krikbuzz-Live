@@ -33,16 +33,17 @@ test.describe('desktop', () => {
     await expect.poll(async () => Number((await fire.innerText()).replace(/\D/g, '') || 0), { timeout: 5000 }).toBeGreaterThan(before);
     await page.getByRole('tab', { name: /Stats/ }).click();
     await expect(page.getByText('Wagon wheel')).toBeVisible();
-    await expect.poll(() => page.locator('svg[aria-label="Cricket field"]').last().locator('line').count(), { timeout: 10000 }).toBeGreaterThan(5);
+    // shot lines (just after a demo restart there may be only a few scoring shots yet)
+    await expect.poll(() => page.locator('svg[aria-label="Cricket field"]').last().locator('line').count(), { timeout: 30000 }).toBeGreaterThan(0);
   });
 
   test('key moments, player card, share score card', async ({ page }) => {
     await page.goto('/matches/demo');
     await expect(page.getByText('Key moments')).toBeVisible();
     const board = page.getByRole('region', { name: 'Scoreboard' });
-    const batter = board.getByRole('button').nth(1);
-    const name = (await batter.innerText()).trim();
-    await batter.click();
+    // click by name: strike can rotate between reading the name and the click
+    const name = (await board.getByRole('button').nth(1).innerText()).trim();
+    await board.getByRole('button', { name, exact: true }).click();
     const card = page.getByRole('dialog', { name: `${name} player card` });
     await expect(card).toBeVisible();
     await expect(card.getByText('Batting', { exact: true })).toBeVisible();
@@ -83,11 +84,50 @@ test.describe('desktop', () => {
 
   test('all match tabs render', async ({ page }) => {
     await page.goto('/matches/demo');
-    for (const tab of ['Scorecard', 'Stats', 'Predictions', 'Leaderboard', 'Fan Zone', 'Commentary']) {
+    for (const tab of ['Highlights', 'Scorecard', 'Squads', 'Stats', 'Matchups', 'Predictions', 'Leaderboard', 'Fan Zone', 'Info', 'Commentary']) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tabpanel')).toBeVisible();
     }
+  });
+
+  test('tabs deep-link, move with arrow keys, and new tabs show match data', async ({ page }) => {
+    await page.goto('/matches/demo?tab=squads');
+    await expect(page.getByRole('tab', { name: 'Squads' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: 'Mumbai Mavericks squad' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Chennai Cyclones squad' }).getByRole('listitem')).toHaveCount(11);
+
+    await page.getByRole('tab', { name: 'Squads' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Stats' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Stats' })).toBeFocused();
+    await expect(page).toHaveURL(/tab=stats/);
+
+    await page.getByRole('tab', { name: 'Matchups' }).click();
+    await expect(page.getByRole('heading', { name: 'Batter vs bowler' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /runs off \d+ balls/ }).first()).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Info' }).click();
+    await expect(page.getByText('Phase by phase')).toBeVisible();
+    await expect(page.getByText('Powerplay').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Highlights' }).click();
+    await expect(page.getByRole('button', { name: 'Play reel' }).or(page.getByText('No highlights yet'))).toBeVisible();
+  });
+
+  test('fan votes in the who-will-win poll', async ({ page }) => {
+    await page.goto(`/signup?next=${encodeURIComponent('/matches/demo?tab=fanzone')}`);
+    await page.getByPlaceholder('Cricket Fan').fill('Poll Fan');
+    await page.getByPlaceholder('fan@example.com').fill(uniqueEmail());
+    await page.locator('input[type=password]').fill('SecurePassword123');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.waitForURL('**/matches/demo**');
+    const poll = page.getByRole('region', { name: 'Fan poll' });
+    await expect(poll).toBeVisible();
+    const before = Number((await poll.getByText(/\d+ votes?$/).innerText()).match(/\d+/)![0]);
+    await poll.getByRole('button', { name: /Chennai Cyclones/ }).click();
+    await expect(poll.getByRole('button', { name: /Chennai Cyclones/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(poll.getByText(/\d+ votes?$/)).toHaveText(new RegExp(`^${before + 1} vote`));
   });
 
   test('fan signs up, asks a grounded question and chats; abusive chat is rejected', async ({ page }) => {

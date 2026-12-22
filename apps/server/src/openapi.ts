@@ -106,6 +106,14 @@ export const openapi = {
         responses: { 201: ok('Posted', { type: 'object' }), 401: err('Not signed in'), 422: err('Blocked by moderation'), 429: err('Rate limited') },
       },
     },
+    '/api/matches/{id}/poll': {
+      get: { tags: ['Fan poll'], summary: 'Who-will-win poll results (and your vote when signed in)', parameters: [id], responses: { 200: ok('Poll', { type: 'object' }) } },
+      post: {
+        tags: ['Fan poll'], summary: 'Vote for a team (one vote per fan; can switch until the match ends)', security: auth, parameters: [id],
+        requestBody: { required: true, content: json({ type: 'object', required: ['choice'], properties: { choice: { type: 'string', description: 'team id' } } }) },
+        responses: { 200: ok('Updated poll', { type: 'object' }), 400: err('Not one of the two teams'), 401: err('Not signed in'), 409: err('Match is over') },
+      },
+    },
     '/api/matches/{id}/ask': {
       post: {
         tags: ['AI'], summary: 'Ask the match: answered only from stored data', parameters: [id],

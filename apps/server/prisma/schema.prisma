@@ -76,6 +76,7 @@ model User {
   predictions      Prediction[]
   predictionScores PredictionScore[]
   chatMessages     ChatMessage[]
+  pollVotes        PollVote[]
   auditLogs        AdminAuditLog[]
 }
 
@@ -138,6 +139,7 @@ model Match {
   predictions  Prediction[]
   scores       PredictionScore[]
   chatMessages ChatMessage[]
+  pollVotes    PollVote[]
 
   @@index([status, startTime])
 }
@@ -335,4 +337,22 @@ model AdminAuditLog {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+}
+
+/// Fan poll vote ("who will win?"). One row per fan per poll per match;
+/// a fan may change their pick until the match is completed.
+model PollVote {
+  id        String   @id @default(cuid())
+  matchId   String
+  poll      String
+  userId    String
+  choice    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([matchId, poll, userId])
+  @@index([matchId, poll, choice])
 }

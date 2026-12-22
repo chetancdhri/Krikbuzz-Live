@@ -21,4 +21,5 @@ export const REALTIME_EVENTS = [
   'innings_end',
   'match_status',
   'milestone',
+  'poll_update',
 ] as const;

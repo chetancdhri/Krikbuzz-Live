@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { connectMatch, hydrate, seedReactionTotals, sendReaction, useLive, type FloatingReaction } from '@/lib/live';
 import { useAuth } from '@/lib/store';
-import type { AskResponse, Bucket, ChatMessage, LeaderboardResponse, MatchDetail, MatchListItem, Moment, PredictionOverview } from '@/lib/types';
+import type { AskResponse, Bucket, ChatMessage, LeaderboardResponse, MatchDetail, MatchListItem, Moment, PollView, PredictionOverview } from '@/lib/types';
 
 export function useMatches() {
   return useQuery({ queryKey: ['matches'], queryFn: () => api<{ matches: MatchListItem[] }>('/api/matches').then((r) => r.matches), refetchInterval: 15000 });
@@ -129,4 +129,16 @@ export function useMoments(matchId: string, lastSeq: number) {
     queryFn: () => api<{ moments: Moment[] }>(`/api/matches/${matchId}/moments`).then((r) => r.moments),
     placeholderData: (p) => p,
   });
+}
+
+/** "Who will win?" poll; totals stay live through `poll_update` socket events. */
+export function usePoll(matchId: string) {
+  const qc = useQueryClient();
+  const token = useAuth((s) => s.token);
+  const query = useQuery({ queryKey: ['poll', matchId, token], queryFn: () => api<{ poll: PollView }>(`/api/matches/${matchId}/poll`).then((r) => r.poll) });
+  const vote = useMutation({
+    mutationFn: (choice: string) => api<{ poll: PollView }>(`/api/matches/${matchId}/poll`, { method: 'POST', json: { choice } }).then((r) => r.poll),
+    onSuccess: (poll) => qc.setQueryData(['poll', matchId, token], poll),
+  });
+  return { ...query, vote };
 }

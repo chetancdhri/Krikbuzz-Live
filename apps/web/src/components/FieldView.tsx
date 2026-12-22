@@ -11,7 +11,7 @@ import { FIELD, SHOT_COLORS, hasShot, regionName, shotKind, shotPoint, sixMetres
 import type { BallEvent, Team } from '@/lib/types';
 import { Ground } from './Ground';
 
-function arcPath(x: number, y: number, lofted: boolean) {
+export function arcPath(x: number, y: number, lofted: boolean) {
   const { x: bx, y: by } = FIELD.batter;
   const mx = (bx + x) / 2;
   const my = (by + y) / 2;
