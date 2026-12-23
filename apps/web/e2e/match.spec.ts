@@ -76,6 +76,21 @@ test.describe('desktop', () => {
     await expect(page.getByText('No predictions yet')).toBeVisible();
   });
 
+  test('leaderboard switches between this match and all-time', async ({ page }) => {
+    await page.goto('/matches/demo?tab=leaderboard');
+    const scope = page.getByRole('radiogroup', { name: 'Leaderboard scope' });
+    await expect(scope.getByRole('radio', { name: 'This match' })).toHaveAttribute('aria-checked', 'true');
+    await scope.getByRole('radio', { name: 'All-time' }).click();
+    await expect(scope.getByRole('radio', { name: 'All-time' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('columnheader', { name: 'Accuracy' })).toBeVisible();
+  });
+
+  test('crowd panel shows the crowd mood', async ({ page }) => {
+    await page.goto('/matches/demo');
+    await expect(page.getByText('Crowd mood')).toBeVisible();
+    await expect(page.getByText(/MUM win % by ball|CHE win % by ball|chase/).first()).toBeVisible();
+  });
+
   test('API docs are served', async ({ request }) => {
     const res = await request.get('http://localhost:4000/api/openapi.json');
     expect(res.ok()).toBe(true);

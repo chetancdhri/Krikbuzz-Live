@@ -45,6 +45,33 @@ export function FloatingReactions({ matchId }: { matchId: string }) {
   );
 }
 
+const MOOD_COLOR: Record<ReactionId, string> = {
+  fire: '#FF8A3D', clap: '#FFC857', six: '#35A7FF', wicket: '#FF5C7A', wow: '#B794F6', heart: '#00E5A8',
+};
+
+/** Share of every reaction this match, as one stacked bar, with the crowd's favourite called out. */
+function CrowdMood({ totals }: { totals: Partial<Record<ReactionId, number>> }) {
+  const ids = Object.keys(REACTION_EMOJI) as ReactionId[];
+  const sum = ids.reduce((a, id) => a + (totals[id] ?? 0), 0);
+  const top = ids.reduce((best, id) => ((totals[id] ?? 0) > (totals[best] ?? 0) ? id : best), ids[0]);
+  return (
+    <div className="mt-auto pt-4">
+      <div className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-ink-faint">
+        <span>Crowd mood</span>
+        <span className="tnum">{sum.toLocaleString()} reactions</span>
+      </div>
+      <div className="flex h-2.5 overflow-hidden rounded-full bg-white/5" role="img" aria-label={sum ? `Most used reaction: ${REACTION_EMOJI[top].label}` : 'No reactions yet'}>
+        {sum > 0 && ids.map((id) => (
+          <motion.span key={id} className="h-full" style={{ background: MOOD_COLOR[id] }} initial={false} animate={{ width: `${((totals[id] ?? 0) / sum) * 100}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-ink-muted">
+        {sum ? <>The crowd is mostly <span className="font-semibold text-ink">{REACTION_EMOJI[top].glyph} {REACTION_EMOJI[top].label.toLowerCase()}</span></> : 'Be the first to react'}
+      </p>
+    </div>
+  );
+}
+
 export function FanReactions({ matchId, live }: { matchId: string; live: boolean }) {
   const { floating, totals, send } = useFanReactions(matchId);
   const [pressed, setPressed] = useState<ReactionId | null>(null);
@@ -81,7 +108,7 @@ export function FanReactions({ matchId, live }: { matchId: string; live: boolean
         })}
       </div>
 
-      <div className="mt-4 grid flex-1 grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-2">
         {(Object.keys(REACTION_EMOJI) as ReactionId[]).map((id) => (
           <motion.button
             key={id}
@@ -99,6 +126,7 @@ export function FanReactions({ matchId, live }: { matchId: string; live: boolean
           </motion.button>
         ))}
       </div>
+      <CrowdMood totals={totals} />
       {!live && <p className="mt-2 text-center text-[11px] text-ink-faint">Reactions open while the match is live</p>}
     </div>
   );

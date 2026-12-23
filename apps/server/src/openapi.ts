@@ -86,7 +86,7 @@ export const openapi = {
     '/api/matches/{id}/leaderboard': {
       get: {
         tags: ['Predictions'], summary: 'Prediction leaderboard (points, then correct, then accuracy; ties by earliest first prediction)',
-        parameters: [id, { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } }, { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 } }],
+        parameters: [id, { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } }, { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 } }, { name: 'scope', in: 'query', description: 'match (default) or all: every prediction across all matches', schema: { type: 'string', enum: ['match', 'all'], default: 'match' } }],
         responses: { 200: ok('Leaderboard', { type: 'object', properties: { leaderboard: { type: 'array', items: { type: 'object' } }, me: { type: ['object', 'null'] } } }) },
       },
     },

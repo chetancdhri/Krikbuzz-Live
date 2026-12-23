@@ -115,8 +115,12 @@ export interface LeaderboardRow {
  * prediction ASC, userId ASC — fully deterministic. Tied users (same points,
  * correct and accuracy) share a rank (standard competition ranking).
  */
-export async function getLeaderboard(matchId: string, opts: { page: number; pageSize: number; userId?: string }) {
+export type LeaderboardScope = 'match' | 'all';
+
+export async function getLeaderboard(matchId: string, opts: { page: number; pageSize: number; userId?: string; scope?: LeaderboardScope }) {
   const offset = (opts.page - 1) * opts.pageSize;
+  // 'all' ranks every prediction ever made (all matches, every demo edition); 'match' just this one.
+  const where = opts.scope === 'all' ? Prisma.sql`TRUE` : Prisma.sql`p."matchId" = ${matchId}`;
   const rows = await prisma.$queryRaw<Array<{ userId: string; name: string; points: bigint; correct: bigint; total: bigint; scored: bigint; rank: bigint; first_at: Date }>>`
     WITH agg AS (
       SELECT p."userId",
@@ -127,7 +131,7 @@ export async function getLeaderboard(matchId: string, opts: { page: number; page
              MIN(p."createdAt") AS first_at
       FROM "Prediction" p
       LEFT JOIN "PredictionScore" s ON s."predictionId" = p."id"
-      WHERE p."matchId" = ${matchId}
+      WHERE ${where}
       GROUP BY p."userId"
     ), ranked AS (
       SELECT a.*, u."name",
@@ -139,7 +143,7 @@ export async function getLeaderboard(matchId: string, opts: { page: number; page
     SELECT * FROM ranked ORDER BY rank ASC, first_at ASC, "userId" ASC
     LIMIT ${opts.pageSize} OFFSET ${offset}`;
   const [{ count }] = await prisma.$queryRaw<Array<{ count: bigint }>>`
-    SELECT COUNT(DISTINCT "userId") AS count FROM "Prediction" WHERE "matchId" = ${matchId}`;
+    SELECT COUNT(DISTINCT p."userId") AS count FROM "Prediction" p WHERE ${where}`;
   const map = (r: (typeof rows)[number]): LeaderboardRow => ({
     rank: Number(r.rank),
     userId: r.userId,
@@ -157,7 +161,7 @@ export async function getLeaderboard(matchId: string, opts: { page: number; page
         SELECT p."userId", COALESCE(SUM(s."points"), 0) AS points, COUNT(*) FILTER (WHERE s."correct") AS correct,
                COUNT(p."id") AS total, COUNT(s."id") AS scored, MIN(p."createdAt") AS first_at
         FROM "Prediction" p LEFT JOIN "PredictionScore" s ON s."predictionId" = p."id"
-        WHERE p."matchId" = ${matchId} GROUP BY p."userId"
+        WHERE ${where} GROUP BY p."userId"
       ), ranked AS (
         SELECT a.*, u."name", RANK() OVER (ORDER BY a.points DESC, a.correct DESC,
                CASE WHEN a.scored > 0 THEN a.correct::float / a.scored ELSE 0 END DESC) AS rank
@@ -173,6 +177,7 @@ export async function getLeaderboard(matchId: string, opts: { page: number; page
     total,
     totalPages: Math.max(1, Math.ceil(total / opts.pageSize)),
     me,
+    scope: opts.scope ?? 'match',
   };
 }
 

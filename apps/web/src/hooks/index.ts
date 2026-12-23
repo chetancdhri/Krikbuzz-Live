@@ -75,11 +75,11 @@ export function usePredictions(matchId: string) {
   return { ...query, submit };
 }
 
-export function useLeaderboard(matchId: string, page: number, pageSize = 10) {
+export function useLeaderboard(matchId: string, page: number, pageSize = 10, scope: 'match' | 'all' = 'match') {
   const token = useAuth((s) => s.token);
   return useQuery({
-    queryKey: ['leaderboard', matchId, page, pageSize, token],
-    queryFn: () => api<LeaderboardResponse>(`/api/matches/${matchId}/leaderboard?page=${page}&pageSize=${pageSize}`),
+    queryKey: ['leaderboard', matchId, scope, page, pageSize, token],
+    queryFn: () => api<LeaderboardResponse>(`/api/matches/${matchId}/leaderboard?page=${page}&pageSize=${pageSize}&scope=${scope}`),
     placeholderData: (prev) => prev,
   });
 }

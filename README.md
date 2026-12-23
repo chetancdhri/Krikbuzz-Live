@@ -161,6 +161,7 @@ npm test
 | `visuals.test.ts` | shot tracking consistent with the result, crowd reactions (allowed set, rate limit, totals) |
 | `pro.test.ts` | key moments (fifty, partnership, team totals, big over, hat-trick across a wide, broken by a dot, not credited for a run out), badge targets and streaks, `/api/me/profile` auth + contents, OpenAPI spec covers every route, Swagger UI served |
 | `poll.test.ts` | who-will-win poll: percentages add to 100, login required, one vote per fan (switchable), other teams rejected, closed after the match, `poll_update` pushed to the room without the voter |
+| `polish.test.ts` | leaderboard `scope=all` ranks predictions across every match (default stays this match, bad scope is 400); home-page trending shows one recent message per fan, drops blocked and day-old messages |
 | `simulator.test.ts` | concurrent writers never duplicate/skip seq, scoreboard rebuilt from persisted balls, full match with innings transition and result, demo restart keeps seq increasing, leader lease, ≥ 1 ball per 3 s |
 
 End-to-end (needs the stack running on :3000/:4000; `PW_CHANNEL=chrome` uses an installed Chrome, otherwise run `npx playwright install chromium` once):
@@ -188,6 +189,8 @@ npm run loadtest -- --url ws://localhost:4000 --clients 50 --seconds 30 --reconn
 Shot directions are simulated tracking data. Each ball stores `shotAngle` (degrees clockwise from straight, 90 = off side) and `shotDistance` (% of the boundary; over 100 is a six). They come from their own random stream, so match outcomes are unchanged. The seed backfills older balls with the same rules.
 
 ## Match centre tabs
+
+The leaderboard has a **This match / All-time** switch (`GET /api/matches/:id/leaderboard?scope=all`; the default `scope=match` keeps the contract response unchanged). The win predictor stays close to even early in the first innings and plots each side's win % ball by ball in both innings.
 
 Commentary · **Highlights** · Scorecard · **Squads** · Stats · **Matchups** · Predictions · Leaderboard · Fan Zone · **Info**. The active tab is kept in the URL (`/matches/demo?tab=squads`), so a tab can be shared or reloaded, and the tab strip follows the WAI-ARIA tabs pattern (arrow keys, Home and End).
 

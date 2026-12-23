@@ -157,7 +157,7 @@ router.get(
   optionalAuth,
   asyncHandler(async (req, res) => {
     const id = parse(idParam, req.params.id);
-    const q = parse(z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }), req.query);
+    const q = parse(z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20), scope: z.enum(['match', 'all']).default('match') }), req.query);
     const exists = await prisma.match.findUnique({ where: { id }, select: { id: true } });
     if (!exists) throw notFound('Match not found');
     const lb = await getLeaderboard(id, { ...q, userId: req.user?.id });

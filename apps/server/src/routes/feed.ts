@@ -36,7 +36,10 @@ router.get(
     }
     const since = new Date(Date.now() - 6 * 3600 * 1000);
     const hot = await prisma.chatMessage.groupBy({ by: ['matchId'], where: { status: 'APPROVED', createdAt: { gte: since } }, _count: { _all: true }, orderBy: { _count: { matchId: 'desc' } }, take: 3 });
-    const latest = await prisma.chatMessage.findMany({ where: { status: 'APPROVED' }, orderBy: { createdAt: 'desc' }, take: 6, include: { user: { select: { name: true, role: true } } } });
+    // Trending: recent approved messages, newest first, one per fan so a single chatty account can't fill the panel.
+    const recent = await prisma.chatMessage.findMany({ where: { status: 'APPROVED', createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } }, orderBy: { createdAt: 'desc' }, take: 60, include: { user: { select: { name: true, role: true } } } });
+    const seenUsers = new Set<string>();
+    const latest = recent.filter((m) => !seenUsers.has(m.userId) && seenUsers.add(m.userId)).slice(0, 6);
     res.json({
       updates: updates.slice(0, 10),
       trending: {

@@ -115,17 +115,44 @@ export function winEstimate(sb: Scoreboard): WinEstimate | null {
     const p = chaseProbability(sb.runsNeeded, ballsLeft, sb.wickets);
     return { battingPct: Math.round(p * 100), bowlingPct: 100 - Math.round(p * 100), mode: 'chase' };
   }
-  // first innings: project the total, compare with a par score
-  const wf = WICKET_FACTOR[Math.min(10, sb.wickets)];
+  const p = firstInningsProbability(sb.runs, sb.legalBalls, sb.wickets, total);
   const crr = sb.legalBalls ? (sb.runs / sb.legalBalls) * 6 : PAR_RATE;
-  const blendRate = (crr * 0.55 + PAR_RATE * 0.45) * wf;
-  const projectedTotal = sb.runs + (ballsLeft / 6) * blendRate;
-  const par = (total / 6) * PAR_RATE * 0.93;
-  const sd = 14 + Math.sqrt(ballsLeft) * 1.7;
-  const p = Math.min(0.95, Math.max(0.05, phi((projectedTotal - par) / sd)));
   const rates = [Math.max(0, Number(crr.toFixed(1))), 8, 10, 12];
   const projected = rates.map((r, i) => ({ label: i === 0 ? `CRR ${r.toFixed(1)}` : `${r} rpo`, runs: Math.round(sb.runs + (ballsLeft / 6) * r) }));
   return { battingPct: Math.round(p * 100), bowlingPct: 100 - Math.round(p * 100), mode: 'first', projected };
+}
+
+/** Projected first-innings total: the current rate counts for more as the innings goes on. */
+export function projectedTotal(runs: number, legalBalls: number, wicketsDown: number, totalBalls: number): number {
+  const ballsLeft = Math.max(0, totalBalls - legalBalls);
+  const crr = legalBalls ? (runs / legalBalls) * 6 : PAR_RATE;
+  const progress = totalBalls ? legalBalls / totalBalls : 0;
+  const rate = (crr * progress + PAR_RATE * (1 - progress)) * WICKET_FACTOR[Math.min(10, wicketsDown)];
+  return runs + (ballsLeft / 6) * rate;
+}
+
+/**
+ * Batting-first side's win probability: projected total against par. The
+ * spread covers both the rest of this innings and the whole chase, so early
+ * in the match the estimate stays close to even.
+ */
+export function firstInningsProbability(runs: number, legalBalls: number, wicketsDown: number, totalBalls: number): number {
+  const ballsLeft = Math.max(0, totalBalls - legalBalls);
+  const par = (totalBalls / 6) * PAR_RATE * 0.93;
+  const sd = 24 + Math.sqrt(ballsLeft) * 2.2;
+  const z = (projectedTotal(runs, legalBalls, wicketsDown, totalBalls) - par) / sd;
+  return Math.min(0.9, Math.max(0.1, phi(z)));
+}
+
+/** Batting-first side's win % after every delivery of the first innings (for the worm). */
+export function firstInningsWorm(balls: BallEvent[], oversPerInnings: number): Array<{ seq: number; legalBalls: number; pct: number; wicket: boolean }> {
+  const total = oversPerInnings * 6;
+  const out = [{ seq: 0, legalBalls: 0, pct: Math.round(firstInningsProbability(0, 0, 0, total) * 100), wicket: false }];
+  for (const b of balls) {
+    if (b.innings !== 1) continue;
+    out.push({ seq: b.seq, legalBalls: b.score.legalBalls, pct: Math.round(firstInningsProbability(b.score.runs, b.score.legalBalls, b.score.wickets, total) * 100), wicket: b.wicket });
+  }
+  return out;
 }
 
 /** Chasing side's win % after every delivery of the chase (for the worm). */

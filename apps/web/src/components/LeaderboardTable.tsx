@@ -35,16 +35,50 @@ function Podium({ rows, me }: { rows: LeaderboardRow[]; me?: string }) {
   );
 }
 
+type Scope = 'match' | 'all';
+
+function ScopeSwitch({ scope, onChange }: { scope: Scope; onChange: (s: Scope) => void }) {
+  const opts: Array<[Scope, string]> = [['match', 'This match'], ['all', 'All-time']];
+  return (
+    <div className="flex justify-center">
+      <div role="radiogroup" aria-label="Leaderboard scope" className="relative inline-flex rounded-full border border-line bg-black/20 p-1 text-xs font-semibold">
+        {opts.map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={scope === id} onClick={() => onChange(id)} className={cn('relative z-10 rounded-full px-4 py-1.5 transition-colors', scope === id ? 'text-bg' : 'text-ink-muted hover:text-ink')}>
+            {scope === id && <motion.span layoutId="lb-scope" className="absolute inset-0 -z-10 rounded-full bg-accent" transition={{ type: 'spring', stiffness: 380, damping: 30 }} />}
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function LeaderboardTable({ matchId }: { matchId: string }) {
   const [page, setPage] = useState(1);
+  const [scope, setScope] = useState<Scope>('match');
   const { user } = useAuth();
-  const { data, isLoading, error, refetch, isFetching } = useLeaderboard(matchId, page, 10);
-  if (isLoading) return <LoadingSkeleton lines={6} className="p-6" />;
-  if (error || !data) return <div className="p-5"><ErrorState message={(error as Error)?.message} onRetry={() => refetch()} /></div>;
-  if (data.total === 0) return <EmptyState icon={<Trophy className="h-6 w-6" />} title="No predictions yet" message="Make a prediction to be the first on the leaderboard." />;
+  const { data, isLoading, error, refetch, isFetching } = useLeaderboard(matchId, page, 10, scope);
+  const pick = (s: Scope) => { setScope(s); setPage(1); };
+  const head = <div className="px-4 pt-4 sm:px-5"><ScopeSwitch scope={scope} onChange={pick} /></div>;
+  if (isLoading) return <>{head}<LoadingSkeleton lines={6} className="p-6" /></>;
+  if (error || !data) return <>{head}<div className="p-5"><ErrorState message={(error as Error)?.message} onRetry={() => refetch()} /></div></>;
+  if (data.total === 0) {
+    return (
+      <>
+        {head}
+        <EmptyState
+          icon={<Trophy className="h-6 w-6" />}
+          title="No predictions yet"
+          message={scope === 'match' ? 'Make a prediction to be the first on this match’s leaderboard.' : 'Make a prediction to be the first on the leaderboard.'}
+          action={scope === 'match' ? <button type="button" onClick={() => pick('all')} className="btn-ghost text-xs">See the all-time table</button> : undefined}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="p-4 sm:p-5">
+      <ScopeSwitch scope={scope} onChange={pick} />
       {page === 1 && <Podium rows={data.leaderboard.slice(0, 3)} me={user?.id} />}
       {data.me && (
         <div className="mt-5 flex items-center justify-between rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm">

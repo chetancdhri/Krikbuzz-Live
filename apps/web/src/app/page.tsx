@@ -9,6 +9,12 @@ import { useMatches } from '@/hooks';
 import { api } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 
+/** "17.4" overs → 106 legal balls. */
+const ballsFromOvers = (overs: string) => {
+  const [o, b = '0'] = overs.split('.');
+  return Number(o) * 6 + Number(b);
+};
+
 interface Feed {
   updates: Array<{ id: string; kind: string; title: string; body: string; matchId: string; at: string }>;
   trending: { matches: Array<{ matchId: string; messages: number }>; messages: Array<{ id: string; matchId: string; text: string; user: string; role: string; createdAt: string }> };
@@ -34,15 +40,14 @@ export default function HomePage() {
 
       {matches.error && <ErrorState message={(matches.error as Error).message} onRetry={() => matches.refetch()} />}
 
-      <section>
-        <SectionTitle icon={<Activity className="h-5 w-5 text-danger" />}>Live now</SectionTitle>
-        {matches.isLoading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40 rounded-2xl" />)}</div> : live.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{live.map((m) => <MatchCard key={m.id} m={m} />)}</div>
-        ) : <div className="panel"><EmptyState title="No live matches" message="Check upcoming fixtures below." /></div>}
-      </section>
-
       <div className="grid gap-10 lg:grid-cols-[1fr_360px]">
         <div className="space-y-12">
+          <section>
+            <SectionTitle icon={<Activity className="h-5 w-5 text-danger" />}>Live now</SectionTitle>
+            {matches.isLoading ? <div className="grid gap-4 sm:grid-cols-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-40 rounded-2xl" />)}</div> : live.length ? (
+              <div className="grid gap-4 sm:grid-cols-2">{live.map((m) => <MatchCard key={m.id} m={m} />)}</div>
+            ) : <div className="panel"><EmptyState title="No live matches" message="Check upcoming fixtures below." /></div>}
+          </section>
           <section>
             <SectionTitle icon={<CalendarClock className="h-5 w-5 text-sky" />}>Upcoming</SectionTitle>
             {upcoming.length ? <div className="grid gap-4 sm:grid-cols-2">{upcoming.map((m) => <MatchCard key={m.id} m={m} />)}</div> : <div className="panel"><EmptyState title="No fixtures scheduled" /></div>}
@@ -57,7 +62,7 @@ export default function HomePage() {
               {[
                 ['Matches', list.length],
                 ['Live', live.length],
-                ['Deliveries tracked', list.reduce((s, m) => s + m.lastSeq, 0).toLocaleString()],
+                ['Balls bowled', list.reduce((s, m) => s + m.innings.reduce((a, i) => a + ballsFromOvers(i.overs), 0), 0).toLocaleString()],
                 ['Runs scored', list.reduce((s, m) => s + m.innings.reduce((a, i) => a + i.runs, 0), 0).toLocaleString()],
               ].map(([l, v]) => (
                 <div key={l as string}><div className="label">{l}</div><div className="tnum mt-1 font-display text-3xl font-black">{v}</div></div>

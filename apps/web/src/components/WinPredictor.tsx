@@ -7,7 +7,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Gauge, Info } from 'lucide-react';
 import { useMemo } from 'react';
-import { chaseWorm, winEstimate } from '@/lib/cricket';
+import { chaseWorm, firstInningsWorm, winEstimate } from '@/lib/cricket';
 import type { BallEvent, Scoreboard } from '@/lib/types';
 import { TeamBadge } from './ui';
 
@@ -24,7 +24,7 @@ function Pct({ value, color }: { value: number; color: string }) {
   );
 }
 
-function Worm({ points, total, batColor, bowlColor }: { points: ReturnType<typeof chaseWorm>; total: number; batColor: string; bowlColor: string }) {
+function Worm({ points, total, batColor, bowlColor, label }: { points: ReturnType<typeof chaseWorm>; total: number; batColor: string; bowlColor: string; label: string }) {
   const W = 280;
   const H = 72;
   const x = (lb: number) => (lb / total) * W;
@@ -32,7 +32,7 @@ function Worm({ points, total, batColor, bowlColor }: { points: ReturnType<typeo
   const d = points.map((p, i) => `${i ? 'L' : 'M'} ${x(p.legalBalls).toFixed(1)} ${y(p.pct).toFixed(1)}`).join(' ');
   const last = points[points.length - 1];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" aria-label="Win probability through the chase">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="img" aria-label={label}>
       <defs>
         <linearGradient id="worm-fill" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor={batColor} stopOpacity="0.35" />
@@ -56,7 +56,10 @@ function Worm({ points, total, batColor, bowlColor }: { points: ReturnType<typeo
 
 export function WinPredictor({ sb, balls }: { sb: Scoreboard; balls: BallEvent[] }) {
   const est = winEstimate(sb);
-  const worm = useMemo(() => (sb.target != null ? chaseWorm(balls, sb.target, sb.oversPerInnings) : null), [balls, sb.target, sb.oversPerInnings]);
+  const worm = useMemo(
+    () => (sb.target != null ? chaseWorm(balls, sb.target, sb.oversPerInnings) : firstInningsWorm(balls, sb.oversPerInnings)),
+    [balls, sb.target, sb.oversPerInnings],
+  );
   if (!est) return null;
   const bat = sb.battingTeam;
   const bowl = sb.bowlingTeam;
@@ -68,7 +71,7 @@ export function WinPredictor({ sb, balls }: { sb: Scoreboard; balls: BallEvent[]
         <span className="group relative">
           <Info className="h-3.5 w-3.5 cursor-help text-ink-faint" />
           <span className="pointer-events-none absolute right-0 top-5 z-20 w-56 rounded-xl border border-line bg-bg-2 p-2.5 text-[11px] leading-relaxed text-ink-muted opacity-0 shadow-card transition group-hover:opacity-100">
-            Statistical estimate from runs, balls and wickets in hand against a T20 par. Not an AI prediction and not betting advice.
+            Statistical estimate from runs, balls and wickets in hand against a T20 par. Early in the first innings it stays close to even. Not an AI prediction and not betting advice.
           </span>
         </span>
       </div>
@@ -95,7 +98,7 @@ export function WinPredictor({ sb, balls }: { sb: Scoreboard; balls: BallEvent[]
         {est.mode === 'chase' && worm && worm.length > 1 ? (
           <>
             <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wider text-ink-faint"><span>{bat.shortName} chase</span><span>{sb.runsNeeded} off {sb.ballsRemaining}</span></div>
-            <Worm points={worm} total={sb.oversPerInnings * 6} batColor={bat.color} bowlColor={bowl.color} />
+            <Worm points={worm} total={sb.oversPerInnings * 6} batColor={bat.color} bowlColor={bowl.color} label={`${bat.shortName} win probability through the chase`} />
           </>
         ) : est.mode === 'first' && est.projected ? (
           <>
@@ -108,6 +111,12 @@ export function WinPredictor({ sb, balls }: { sb: Scoreboard; balls: BallEvent[]
                 </motion.div>
               ))}
             </div>
+            {worm.length > 1 && (
+              <div className="mt-3">
+                <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wider text-ink-faint"><span>{bat.shortName} win % by ball</span><span>{bowl.shortName} ↓</span></div>
+                <Worm points={worm} total={sb.oversPerInnings * 6} batColor={bat.color} bowlColor={bowl.color} label={`${bat.shortName} win probability through the first innings`} />
+              </div>
+            )}
           </>
         ) : (
           <div className="rounded-xl bg-black/20 p-3 text-xs text-ink-muted">{sb.result ?? sb.statusText}</div>
