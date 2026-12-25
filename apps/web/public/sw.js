@@ -1,5 +1,5 @@
 /* KRIKBUZZ LIVE service worker: offline shell + cached match data. */
-const VERSION = 'krik-v1';
+const VERSION = 'krik-v2';
 const SHELL = ['/', '/matches/demo', '/manifest.webmanifest', '/icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -33,7 +33,8 @@ self.addEventListener('fetch', (e) => {
           if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('/') : new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'content-type': 'application/json' } })))),
+        // a page opened offline on another tab (?tab=scorecard) is the same page: ignore the query string
+        .catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('/') : new Response(JSON.stringify({ error: 'offline' }), { status: 503, headers: { 'content-type': 'application/json' } })))),
     );
   }
 });
