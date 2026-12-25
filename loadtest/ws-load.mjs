@@ -19,6 +19,7 @@ const RECONNECT = Number(arg('reconnect', Math.floor(N / 5)));
 const MATCH = arg('match', 'demo');
 
 const latencies = [];
+let lastBallAt = 0;
 const clients = [];
 let connected = 0;
 
@@ -31,6 +32,7 @@ function open(c, since) {
     const m = JSON.parse(raw);
     if (m.type !== 'ball') return;
     const now = Date.now();
+    lastBallAt = now;
     if (c.last != null && m.seq <= c.last) c.dups++;
     else if (c.last != null && m.seq !== c.last + 1) c.gaps.push([c.last, m.seq]);
     if (c.first == null) c.first = m.seq;
@@ -62,7 +64,9 @@ const churn = setInterval(() => {
 
 setTimeout(() => {
   clearInterval(churn);
-  setTimeout(() => {
+  const finish = () => {
+    // hang up between balls, not while one is still on its way to some clients
+    if (Date.now() - lastBallAt < 1000) return setTimeout(finish, 50);
     for (const c of clients) c.ws.close();
     const sorted = [...latencies].sort((a, b) => a - b);
     const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
@@ -85,5 +89,6 @@ setTimeout(() => {
     const ok = report.duplicates === 0 && report.gaps === 0 && complete === N && q(0.95) < 1000;
     console.log(ok ? 'PASS' : 'FAIL');
     process.exit(ok ? 0 : 1);
-  }, 7000);
+  };
+  setTimeout(finish, 7000);
 }, SECONDS * 1000);
