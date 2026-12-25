@@ -63,6 +63,16 @@ describe('simulator', () => {
     c.close();
   });
 
+  it('the tick that restarts the demo also bowls, so the feed never pauses', async () => {
+    await resetData({ overs: 1 });
+    while (await recordNextBall('demo', { force: true, skipJobs: true }));
+    const old = await prisma.match.update({ where: { id: 'demo' }, data: { simStatus: 'RUNNING', completedAt: new Date(Date.now() - 2500) } });
+    await simulator.tick();
+    const fresh = (await prisma.match.findUnique({ where: { id: 'demo' } }))!;
+    expect(fresh.edition).toBe(old.edition + 1);
+    expect(fresh.lastSeq).toBe(old.lastSeq + 1);
+  });
+
   it('a fan offline across a demo restart still gets every missed ball, in order', async () => {
     await resetData({ overs: 1 });
     while (await recordNextBall('demo', { force: true, skipJobs: true }));

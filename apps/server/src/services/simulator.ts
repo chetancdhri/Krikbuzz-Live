@@ -390,7 +390,10 @@ class SimulatorLoop {
         await Promise.all(live.map((m) => recordNextBall(m.id).catch((err) => this.onError(err))));
         const demo = await prisma.match.findUnique({ where: { id: config.demoMatchId } });
         if (demo?.status === 'COMPLETED' && demo.completedAt && Date.now() - demo.completedAt.getTime() >= config.DEMO_RESTART_DELAY_MS) {
-          await restartDemo('auto');
+          // settle the last over's predictions before the match is archived, then bowl
+          // straight away so the feed never pauses for longer than one interval
+          await reconcilePredictionScores(demo.id).catch((err) => this.onError(err));
+          if (await restartDemo('auto')) await recordNextBall(demo.id);
         }
         if (++this.ticks % 20 === 0) {
           for (const m of live) await reconcilePredictionScores(m.id).catch((err) => this.onError(err));

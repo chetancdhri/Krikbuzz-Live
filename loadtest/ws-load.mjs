@@ -26,7 +26,7 @@ function open(c, since) {
   const q = since == null ? '' : `&since=${since}`;
   const ws = new WebSocket(`${URL_BASE}/ws?matchId=${MATCH}${q}`);
   c.ws = ws;
-  ws.on('open', () => { connected++; });
+  ws.on('open', () => { connected++; c.openedAt = Date.now(); });
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
     if (m.type !== 'ball') return;
@@ -36,14 +36,15 @@ function open(c, since) {
     if (c.first == null) c.first = m.seq;
     if (c.last == null || m.seq > c.last) c.last = m.seq;
     c.count++;
-    if (!c.replaying) latencies.push(now - Date.parse(m.timestamp));
+    // balls bowled before this connection opened are replay, not live delivery
+    if (Date.parse(m.timestamp) >= c.openedAt) latencies.push(now - Date.parse(m.timestamp));
   });
   ws.on('close', () => { connected--; });
   ws.on('error', (e) => { c.errors++; });
 }
 
 for (let i = 0; i < N; i++) {
-  const c = { id: i, count: 0, dups: 0, gaps: [], errors: 0, first: null, last: null, reconnects: 0, replaying: false };
+  const c = { id: i, count: 0, dups: 0, gaps: [], errors: 0, first: null, last: null, reconnects: 0, openedAt: 0 };
   clients.push(c);
   open(c, null);
 }
@@ -55,8 +56,7 @@ const churn = setInterval(() => {
     if (!c || c.ws.readyState !== WebSocket.OPEN || c.last == null) continue;
     c.ws.close();
     c.reconnects++;
-    c.replaying = true;
-    setTimeout(() => { open(c, c.last); setTimeout(() => (c.replaying = false), 500); }, 3000 + Math.random() * 2000);
+    setTimeout(() => open(c, c.last), 3000 + Math.random() * 2000);
   }
 }, 4000);
 

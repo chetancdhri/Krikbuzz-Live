@@ -83,7 +83,7 @@ All variables are documented in [.env.example](.env.example). The important ones
 | `SIM_AUTOSTART` | `true` | start the simulator loop on boot |
 | `SIM_INTERVAL_MS` | `2500` | time between deliveries (validated ≤ 3000) |
 | `MATCH_OVERS` | `20` | overs per innings for the demo |
-| `DEMO_RESTART_DELAY_MS` | `30000` | pause after the demo ends before a new edition starts |
+| `DEMO_RESTART_DELAY_MS` | `2000` | minimum time the result stays up before a new edition starts (keep it under `SIM_INTERVAL_MS` so there is a ball at least every 3 s) |
 | `AI_PROVIDER` | `auto` | `auto` (Gemini, then Groq, then none), `gemini`, `groq`, `none` |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | empty | optional LLM keys (server-side only) |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq chat model (check `GET https://api.groq.com/openai/v1/models` for what your key can use) |
@@ -121,7 +121,7 @@ Then log in at `/login` and open `/admin`. Every admin-only route is checked on 
 
 - Match id `demo` (Mumbai Mavericks vs Chennai Cyclones, T20) is LIVE as soon as the API starts. The simulator bowls one delivery every `SIM_INTERVAL_MS` (2.5 s).
 - Deliveries include dots, 1s/2s/3s, fours, sixes, wides, no-balls, byes, leg-byes and wickets (caught, bowled, lbw, run out, stumped). Strike rotation, over changes, bowler quotas, innings transitions, targets and results follow the rules listed in [ARCHITECTURE.md](docs/ARCHITECTURE.md#cricket-rules-implemented-cricketenginets).
-- When the match finishes it is archived under a new id (`demo-e<edition>-…`). After `DEMO_RESTART_DELAY_MS` a fresh edition of `demo` starts. Sequence numbers keep increasing, so reconnecting clients never see a number reused. Clients receive `match_status: RESET`.
+- When the match finishes it is archived under a new id (`demo-e<edition>-…`). On the next simulator tick (after `DEMO_RESTART_DELAY_MS`) a fresh edition of `demo` starts and its first ball is bowled at once, so the feed never pauses. Sequence numbers keep increasing, so reconnecting clients never see a number reused. Clients receive `match_status: RESET`.
 - With several API instances, exactly one holds the Redis leader lease and bowls. The rest only serve.
 - Admins can start, stop, pause, resume, step or restart the simulation from `/admin` or `POST /api/matches/:id/simulate`.
 
@@ -213,12 +213,11 @@ Highlights, Squads, Matchups and Info are computed in the browser from the store
 
 1. **Render:** Dashboard → **New → Blueprint** → select this repo. [render.yaml](render.yaml) creates `krikbuzz-api` (Node), `krikbuzz-db` (PostgreSQL) and `krikbuzz-redis` (Key Value) in Singapore. When asked, set:
    - `ADMIN_PASSWORD`: the admin password (example values are refused)
-   - `CORS_ORIGINS`: `https://<your-project>.vercel.app,https://<your-project>*.vercel.app` (the second entry covers preview deployments)
    - `GROQ_API_KEY`: optional
 
    Each start applies migrations and the idempotent seed, so the demo match is LIVE on the first boot. Check `https://<api>.onrender.com/api/health`.
-2. **Vercel:** **Add New → Project** → import this repo → set **Root Directory** to `apps/web` ([apps/web/vercel.json](apps/web/vercel.json) installs from the monorepo root) → add the environment variable `NEXT_PUBLIC_API_URL=https://<api>.onrender.com` → Deploy.
-3. If the Vercel URL differs from what you put in `CORS_ORIGINS`, update it on Render. The API restarts automatically.
+2. **Vercel:** **Add New → Project** → import this repo → set **Root Directory** to `apps/web` ([apps/web/vercel.json](apps/web/vercel.json) installs from the monorepo root) → Deploy. The build uses the Render API URL in `vercel.json` unless the project sets `NEXT_PUBLIC_API_URL`; the matching site address is `CORS_ORIGINS` in [render.yaml](render.yaml).
+3. For your own fork, change both addresses (`apps/web/vercel.json` and `CORS_ORIGINS` in `render.yaml`) and push.
 
 On Render's free plan the API sleeps after 15 minutes without traffic. The first visit then takes about a minute while it wakes up, and the simulator resumes. Free PostgreSQL expires after 30 days. Use the `starter` plans for an always-on demo.
 

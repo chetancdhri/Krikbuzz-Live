@@ -3,8 +3,10 @@
 #
 # Render dashboard → New → Blueprint → pick this repo. It asks for the `sync: false` values:
 #   ADMIN_PASSWORD  password for the admin account (example values are refused)
-#   CORS_ORIGINS    your Vercel URL(s), e.g. https://krikbuzz-live.vercel.app,https://krikbuzz-live*.vercel.app
 #   GROQ_API_KEY    optional; without it template commentary/answers are used
+#
+# CORS_ORIGINS is the Vercel site allowed to call this API (comma-separated for several);
+# change it below if the site moves.
 #
 # Free plan notes: the API sleeps after 15 minutes without traffic (the simulator pauses and
 # resumes on the next request, ~1 minute cold start); free PostgreSQL expires after 30 days;
@@ -59,7 +61,7 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: CORS_ORIGINS
-        sync: false
+        value: https://krikbuzz-live-web.vercel.app
       - key: AI_PROVIDER
         value: auto
       - key: GROQ_API_KEY

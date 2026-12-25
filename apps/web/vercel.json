@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "cd ../.. && npm ci -w apps/web --include-workspace-root",
-  "buildCommand": "next build"
+  "buildCommand": "NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://krikbuzz-api-nz4m.onrender.com} next build"
 }

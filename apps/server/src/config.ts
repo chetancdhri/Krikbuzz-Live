@@ -22,7 +22,7 @@ const schema = z.object({
   SIM_AUTOSTART: bool(true),
   SIM_INTERVAL_MS: z.coerce.number().int().min(100).max(3000).default(2500),
   MATCH_OVERS: z.coerce.number().int().min(1).max(50).default(20),
-  DEMO_RESTART_DELAY_MS: z.coerce.number().int().min(0).default(30000),
+  DEMO_RESTART_DELAY_MS: z.coerce.number().int().min(0).default(2000),
   AI_PROVIDER: z.enum(['auto', 'gemini', 'groq', 'none']).default('auto'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
