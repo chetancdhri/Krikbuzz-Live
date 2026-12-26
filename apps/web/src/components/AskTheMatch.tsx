@@ -25,13 +25,14 @@ export function AskTheMatch({ matchId, compact }: { matchId: string; compact?: b
   const [listening, setListening] = useState(false);
   const [voiceOk, setVoiceOk] = useState(false);
   const recRef = useRef<Recognition | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
     setVoiceOk(!!(w.SpeechRecognition ?? w.webkitSpeechRecognition));
   }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [turns]);
+  // scroll this box only: scrollIntoView would drag the whole page past the scoreboard
+  useEffect(() => { if (turns.length) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [turns]);
 
   function submit(text: string, voice = false) {
     const t = text.trim();
@@ -65,7 +66,7 @@ export function AskTheMatch({ matchId, compact }: { matchId: string; compact?: b
         <span className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-accent" />Ask the Match</span>
         <span className="flex items-center gap-1 text-[11px] text-ink-muted" title="Answers come only from recorded match data"><ShieldCheck className="h-3.5 w-3.5 text-accent" />Grounded in match data</span>
       </div>
-      <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-4 py-4">
+      <div ref={listRef} className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {turns.length === 0 && (
           <div className="text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-accent/20 to-sky/20"><Bot className="h-6 w-6 text-accent" /></div>
@@ -102,7 +103,6 @@ export function AskTheMatch({ matchId, compact }: { matchId: string; compact?: b
             </motion.div>
           ))}
         </AnimatePresence>
-        <div ref={endRef} />
       </div>
       <div className="border-t border-line p-3">
         <div className="scrollbar-none mb-2.5 flex gap-1.5 overflow-x-auto">
