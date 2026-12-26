@@ -56,13 +56,13 @@ export function Scoreboard({ sb, match, online, overlay, actions }: { sb: SB; ma
                 {sb.battingTeam.name}
                 <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">Batting</span>
               </div>
-              <div className="tnum mt-1 flex items-baseline gap-3 font-display">
-                <span className="text-5xl font-black tracking-tighter sm:text-6xl">
+              <div className="tnum mt-1 flex flex-wrap items-baseline gap-x-3 font-display">
+                <span className="whitespace-nowrap text-5xl font-black tracking-tighter sm:text-6xl">
                   <AnimatedNumber value={sb.runs} />
                   <span className="text-ink-faint">/</span>
                   <AnimatedNumber value={sb.wickets} />
                 </span>
-                <span className="text-xl font-semibold text-ink-muted">
+                <span className="whitespace-nowrap text-xl font-semibold text-ink-muted">
                   (<AnimatedNumber value={sb.overs} /> <span className="text-sm">/ {sb.oversPerInnings} ov</span>)
                 </span>
               </div>
