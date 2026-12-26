@@ -41,23 +41,42 @@
                  └──────────────┘
 ```
 
-`docker compose up` runs exactly this: `lb`, `api1`, `api2`, `worker`, `web`, `postgres`, `redis`, plus a one-shot `migrate` job (migrations + seed).
+This is the full, multi-instance design. `docker-compose.yml` defines it as `lb`, `api1`, `api2`, `worker`, `web`, `postgres`, `redis`, plus a one-shot `migrate` job (migrations + seed).
+
+## Live deployment
+
+The public demo runs the same code in a smaller shape:
+
+```
+ browser ── pages ──────────────► Vercel: Next.js site      krikbuzz-live-web.vercel.app
+    │
+    └── /api, /socket.io, /ws ──► Render: one Node process  krikbuzz-api-nz4m.onrender.com
+                                  (API + simulator + AI workers, RUN_WORKERS=true)
+                                       │                │
+                                  Render PostgreSQL   Render Key Value (Redis)
+```
+
+- The browser talks to the API directly, so no load balancer is involved. `CORS_ORIGINS` allows only the Vercel site.
+- Both hosts deploy automatically from `main`. Render applies migrations and an idempotent seed on every start (`render.yaml`); the API address is set in `apps/web/vercel.json`.
+- **Free-plan limits:** the API sleeps after 15 minutes without traffic, which also stops the simulator, so an uptime monitor requests `/api/health` every 5 minutes. Redis is not persisted: queued jobs, reaction totals and counters can be lost on a restart, but balls, scores, predictions and chat are in PostgreSQL. The free database expires after 30 days.
 
 ## Source layout
 
 ```
 apps/server/src
-  cricket/      pure scoring engine (no I/O): types, engine (fold of deliveries), generator (seeded RNG), describe
-  services/     matchData (state cache, scoreboard/scorecard), simulator, predictions, chat, ask, queue, jobs
+  cricket/      pure scoring engine (no I/O): types, engine (fold of deliveries), generator (seeded RNG), milestones (key moments), describe
+  services/     matchData (state cache, scoreboard/scorecard), simulator, predictions, poll, profile, chat, ask, queue, jobs
   realtime/     bus (Redis Pub/Sub), hub (per-connection ordered delivery + replay), nativeWs (/ws), socketio
   ai/           llm (Gemini/Groq/none + hard timeout), grounding, commentary, moderation, summary
-  routes/       auth, matches, admin, feed
+  routes/       auth, matches, me (fan profile), admin, feed
   lib/          config-adjacent infra: prisma, redis, lock (lease), auth (JWT/bcrypt), errors, metrics, logger
 apps/web/src
-  app/          routes: /, /matches/[id], /admin, /login, /signup
-  components/   Scoreboard, CommentaryFeed, Scorecard, PredictionPanel, LeaderboardTable, FanChat, AskTheMatch, …
+  app/          routes: /, /matches/[id], /me, /admin, /login, /signup
+  components/   Scoreboard, CommentaryFeed, Scorecard, PredictionPanel, LeaderboardTable, FanChat, AskTheMatch, WinPredictor, FanPoll, …
   hooks/        useMatch, useLiveScore, useBallFeed, usePredictions, useLeaderboard, useFanChat, useAskTheMatch
   lib/live.ts   realtime store: per-match lastSeq, dedupe, gap fill, Socket.IO lifecycle
+  lib/          cricket (win estimate, shot map), insights (highlights, matchups, phases): pure functions
+  ../public/sw.js  service worker: offline scorecard
 ```
 
 ## Ball write path (one delivery)
@@ -69,6 +88,18 @@ apps/web/src
 4. Prediction windows are opened/scored, and BullMQ jobs are enqueued for AI commentary (and an innings summary at innings end). These never block step 3.
 
 The scoreboard is never stored as mutable state: it is a pure fold of the match's `Ball` rows (`cricket/engine.ts`), cached in memory per `(match edition, lastSeq)`. Any instance can rebuild it from PostgreSQL alone.
+
+## The endless demo match
+
+The match with id `demo` never stops. `DEMO_RESTART_DELAY_MS` (default 2 s) after a match ends, the simulator leader:
+
+1. scores any predictions still open for the final over;
+2. in one transaction, renames the finished match to `demo-e<edition>-<timestamp>` (its balls, predictions and chat move with it) and creates a new `demo` with the other team batting first;
+3. bowls the first ball in the same tick, so the feed doesn't pause between matches.
+
+`seq` **continues across matches** instead of returning to 1, so for `demo` it only ever goes up and a client's `since` stays valid over a restart. A reconnect with `since > 0` also replays balls from archived matches. `since=0` means a new viewer and replays only the current match, so the first `seq` they receive is usually not 1.
+
+**Known limitation:** a replay reads at most three archived matches, starting with the oldest one after `since`. A client more than three finished matches behind receives those three and then the current match, and the matches in between are skipped. Reconnects within the last three finished matches have no gap.
 
 ## Cricket rules implemented (`cricket/engine.ts`)
 
@@ -92,7 +123,7 @@ Every connection has a serial task queue and a `lastSent` sequence number.
 1. **Register first.** The connection is added to the hub's match room before anything is read, so every live event published from that moment is captured.
 2. **Replay is the first queued task.** It reads the high-water mark `hwm = Match.lastSeq` (committed in the same transaction as each ball) and streams persisted balls with `since < seq <= hwm` in ascending order.
 3. **Live events are buffered behind the replay** (the queue is the buffer) and cannot overtake it.
-4. **Each queued live ball is then checked against `lastSent`:** `seq <= lastSent` → duplicate, dropped. `seq == lastSent + 1` → sent. `seq > lastSent + 1` → the gap is read from PostgreSQL and sent first. No sequence number is ever skipped silently.
+4. **Each queued live ball is then checked against `lastSent`:** `seq <= lastSent` → duplicate, dropped. `seq == lastSent + 1` → sent. `seq > lastSent + 1` → the gap is read from PostgreSQL and sent first. The one exception is a very old `since` on the demo match (see the known limitation above).
 
 The client keeps its own `lastSeq` (`apps/web/src/lib/live.ts`), ignores duplicates, and fills any gap through `GET /api/matches/:id/balls?since=` before applying a newer ball. On reconnect it resubscribes with `since = lastSeq`.
 
@@ -103,12 +134,25 @@ The client keeps its own `lastSeq` (`apps/web/src/lib/live.ts`), ignores duplica
 - Windows: while over *n* is in progress, fans may predict over *n + 1*. A prediction for over *k* is rejected (`409 PREDICTION_LOCKED`) once a ball of over *k* exists. The check runs under a row lock on the match, in the same transaction as the insert, so a ball cannot slip in between the check and the insert.
 - Uniqueness: `@@unique([userId, matchId, innings, over])` → `409 DUPLICATE_PREDICTION`.
 - Scoring when the over completes (or the innings ends mid-over): total runs off the over, including extras, are bucketed (`0-5`, `6-10`, `11+`). 10 points for the right bucket, 3 for an adjacent one, 0 otherwise. `PredictionScore` is unique per prediction and inserted with `ON CONFLICT DO NOTHING`, so retries never score twice. A reconcile pass scores anything missed after a crash.
-- Leaderboard ranking: points desc → correct predictions desc → accuracy desc share a `RANK()` (computed in SQL). Within a tied rank, rows are ordered by the earliest first prediction, then user id, so pages are stable. Results are paginated, and the caller's own row comes back as `me`.
+- Leaderboard ranking: points desc → correct predictions desc → accuracy desc share a `RANK()` (computed in SQL). Within a tied rank, rows are ordered by the earliest first prediction, then user id, so pages are stable. `scope=match` (default) ranks one match and `scope=all` ranks every match. Results are paginated, and the caller's own row comes back as `me`.
 
 ## Chat
 
 Order of checks for `POST /api/matches/:id/chat`: JWT auth → Zod validation (1–280 chars after trimming, 10 kB body limit) → Redis sliding-window rate limit (Lua, atomic: 5 messages / 10 s / user → `429` with `Retry-After`) → moderation (local rules, then the LLM when configured, with a hard timeout) → persist → broadcast.
 Moderation finishes **before** anything is broadcast. Rejected messages are stored with status `BLOCKED` and return `422 MESSAGE_REJECTED`. They are never broadcast and they show up in the admin moderation log. React escapes all rendered user text, and no HTML is ever rendered from user input.
+
+## Other match features
+
+| Feature | How it works |
+|---|---|
+| Key moments (fifties, hat-tricks, big overs…) | Recomputed from the match's balls (`cricket/milestones.ts`), never stored. New ones are sent as `milestone` with the ball |
+| Win odds | Calculated in the browser from runs, balls and wickets (`lib/cricket.ts`). Shown as an estimate; no AI |
+| Highlights, matchups, phases, wagon wheel | Calculated in the browser from ball records. Shot direction is generated from the match seed and stored on each ball |
+| "Who will win?" poll | One vote per fan per match (unique index), changeable until the match ends. Totals are sent as `poll_update` |
+| Fan reactions | Socket.IO only. Fixed emoji set with a per-connection token bucket (burst 5, 2 per second). Totals are kept in Redis |
+| Fan profile and badges | Computed from stored predictions and chat on each request |
+| Offline scorecard | The service worker loads pages and match data from the network first, then falls back to the last cached copy |
+| Alerts | Browser notifications while the site is open in a tab. There is no Web Push, so nothing arrives once it is closed |
 
 ## AI
 
@@ -148,7 +192,15 @@ At each innings end a job builds three highlights, the top batting, best bowling
 
 ## Scaling to 100,000 concurrent fans
 
-**What was measured:** `loadtest/ws-load.mjs` with 50 native WebSocket clients on one instance on a laptop, 25 s, 10 forced reconnects: p50 16 ms / p95 20 ms broadcast latency, 0 gaps, 0 duplicates. Nothing beyond that has been load-tested, so no claim of 100k capacity is made. The following are the expected bottlenecks and how to address them:
+**What was measured:** `loadtest/ws-load.mjs` with 50 native WebSocket clients. Every run had 0 gaps and 0 duplicates.
+
+| Target | p95 latency | Slowest ball |
+|---|---|---|
+| One instance on a laptop (25 s, 10 forced reconnects) | 20 ms | not recorded |
+| Live site on Render's free plan (26 December 2026) | 348 ms | 362 ms |
+| Live site, with browser tests running on the same laptop | 908 ms | 981 ms |
+
+Live figures include the internet round trip and any clock difference between the laptop and the server. Nothing beyond 50 clients has been load-tested, so no claim of 100k capacity is made. The following are the expected bottlenecks and how to address them:
 
 | Bottleneck | Why it appears | Mitigation |
 |---|---|---|
