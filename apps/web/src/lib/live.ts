@@ -88,6 +88,25 @@ function applyBalls(matchId: string, incoming: BallEvent[], live = false) {
   });
 }
 
+/**
+ * After a long absence (laptop asleep, tab suspended) the demo may have played many
+ * matches. The page only shows the current one, so load that instead of having the
+ * server replay everything in between.
+ */
+async function catchUp(matchId: string) {
+  const { initialised, balls } = useLive.getState().get(matchId);
+  const last = balls[balls.length - 1];
+  if (!initialised || !last || Date.now() - new Date(last.timestamp).getTime() < 120_000) return;
+  try {
+    const res = await api<{ balls: BallEvent[] }>(`/api/matches/${matchId}/balls?since=0`);
+    if (!res.balls.length || res.balls[0].seq <= last.seq) return; // same match: the normal replay is enough
+    useLive.getState().patch(matchId, { balls: [], scoreboard: null, flash: null, lastSeq: res.balls[0].seq - 1 });
+    applyBalls(matchId, res.balls);
+  } catch {
+    /* fall back to the full replay */
+  }
+}
+
 /** Initial REST hydration (balls + scoreboard). */
 export async function hydrate(matchId: string, scoreboard: Scoreboard | null) {
   const res = await api<{ balls: BallEvent[]; lastSeq: number }>(`/api/matches/${matchId}/balls?since=0`);
@@ -155,7 +174,11 @@ export function connectMatch(matchId: string, queryClient: QueryClient) {
     useUi.getState().setConnection('connecting');
     s.on('connect', () => {
       useUi.getState().setConnection('live');
-      if (current) s.emit('subscribe', { matchId: current, since: useLive.getState().get(current).lastSeq });
+      const id = current;
+      if (!id) return;
+      void catchUp(id).then(() => {
+        if (s.connected && current === id) s.emit('subscribe', { matchId: id, since: useLive.getState().get(id).lastSeq });
+      });
     });
     s.on('disconnect', () => useUi.getState().setConnection('reconnecting'));
     s.io.on('reconnect_attempt', () => useUi.getState().setConnection('reconnecting'));

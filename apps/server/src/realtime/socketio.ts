@@ -64,6 +64,7 @@ export function attachSocketIo(server: HttpServer) {
         userId: user?.id,
         send: (ev) => socket.emit(ev.type, ev),
         close: () => socket.disconnect(true),
+        backlog: () => ((socket.conn as unknown as { writeBuffer?: unknown[] }).writeBuffer?.length ?? 0) * 700, // ~700 bytes per ball
       });
       await hub.register(conn, since);
     };

@@ -52,6 +52,7 @@ export function attachNativeWs(server: Server) {
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ev));
       },
       close: (code, reason) => ws.close(code, reason),
+      backlog: () => ws.bufferedAmount,
     });
     metrics.ws.native++;
     let alive = true;

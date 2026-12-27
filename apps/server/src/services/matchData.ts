@@ -290,23 +290,41 @@ export type BallEvent = ReturnType<typeof ballEvent>;
 
 export type MatchWithTeams = Prisma.MatchGetPayload<{ include: { homeTeam: true; awayTeam: true } }>;
 
-/**
- * Which match rows hold the balls after `since` for a replay. The demo loops
- * forever: when an edition ends it is archived under "demo-e<n>-<stamp>" and a
- * new edition continues the same seq under "demo". A fan who was offline over
- * that restart still needs the last balls of the old edition, so a reconnect
- * (since > 0) also reads archived editions that have balls after `since`.
- * since = 0 means "a new viewer": only the current match.
+/*
+ * Replay across demo matches. The demo loops forever: when an edition ends it is
+ * archived under "demo-e<n>-<stamp>" and a new edition continues the same seq
+ * under "demo". A fan who was away over one or more restarts still needs every
+ * ball after `since`, so a replay walks through the archived editions in order.
  */
-export async function replaySources(matchId: string, since: number): Promise<string[]> {
-  if (matchId !== appConfig.demoMatchId || since <= 0) return [matchId];
-  const archived = await prisma.match.findMany({
-    where: { id: { startsWith: `${matchId}-e` }, lastSeq: { gt: since } },
-    select: { id: true },
-    orderBy: { lastSeq: 'asc' },
-    take: 3,
-  });
-  return [...archived.map((a) => a.id), matchId];
+const archivedDemo = (matchId: string) => ({ id: { startsWith: `${matchId}-e` } });
+
+/** Where a replay starts. For the demo, since = 0 means "a new viewer": only the current match. */
+export async function replayStart(matchId: string, since: number): Promise<number> {
+  if (since > 0 || matchId !== appConfig.demoMatchId) return Math.max(0, since);
+  const { _max } = await prisma.match.aggregate({ where: archivedDemo(matchId), _max: { lastSeq: true } });
+  return _max.lastSeq ?? 0;
+}
+
+/**
+ * The next balls in (after, upTo], ascending, from the one match that holds them.
+ * May return fewer than `limit`: call again from the last seq. Empty only when
+ * no stored ball is left in the range.
+ */
+export async function replayPage(matchId: string, after: number, upTo: number, limit: number) {
+  for (let attempt = 0; ; attempt++) {
+    const archived =
+      matchId === appConfig.demoMatchId
+        ? await prisma.match.findFirst({ where: { ...archivedDemo(matchId), lastSeq: { gt: after } }, orderBy: { lastSeq: 'asc' }, select: { id: true } })
+        : null;
+    const rows = await prisma.ball.findMany({
+      where: { matchId: archived?.id ?? matchId, seq: { gt: after, lte: upTo } },
+      orderBy: { seq: 'asc' },
+      take: limit,
+      include: { commentary: { select: { text: true, source: true } } },
+    });
+    // empty can mean the demo was archived between the two reads: look again
+    if (rows.length || attempt === 2) return rows;
+  }
 }
 
 /** A replayed ball, labelled with the match the client asked for. */

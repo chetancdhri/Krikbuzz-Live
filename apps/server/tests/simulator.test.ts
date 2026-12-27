@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { acquireOrRenew, release } from '../src/lib/lock';
 import { prisma } from '../src/lib/prisma';
 import { loadMatchState } from '../src/services/matchData';
+import { hub } from '../src/realtime/hub';
 import { recordNextBall, restartDemo, simulator } from '../src/services/simulator';
 import { api, boot, bowl, connectWs, resetData, shutdown, sleep } from './helpers';
 
@@ -96,6 +97,55 @@ describe('simulator', () => {
     // a brand-new viewer (since=0) only sees the current edition
     const fresh = await api().get('/api/matches/demo/balls?since=0');
     expect(fresh.body.balls.map((b: { seq: number }) => b.seq)).toEqual([old.lastSeq + 1, old.lastSeq + 2]);
+  });
+
+  it('a fan many matches behind gets every ball: no archived match is skipped', async () => {
+    await resetData({ overs: 1 });
+    for (let i = 0; i < 6; i++) {
+      while (await recordNextBall('demo', { force: true, skipJobs: true }));
+      await restartDemo('auto');
+    }
+    await bowl(2);
+    const { lastSeq } = (await prisma.match.findUnique({ where: { id: 'demo' } }))!;
+    const want = Array.from({ length: lastSeq - 2 }, (_, i) => i + 3);
+
+    const c = await connectWs('matchId=demo&since=2');
+    await c.waitFor((m) => m.length >= want.length);
+    expect(c.seqs()).toEqual(want);
+
+    // REST, in small pages that cross match boundaries
+    const got: number[] = [];
+    for (let since = 2, more = true; more; since = got[got.length - 1]) {
+      const { body } = await api().get(`/api/matches/demo/balls?since=${since}&limit=10`);
+      got.push(...body.balls.map((b: { seq: number }) => b.seq));
+      more = body.hasMore;
+    }
+    expect(got).toEqual(want);
+
+    // the match is archived while another replay is running: still nothing missed
+    while (await recordNextBall('demo', { force: true, skipJobs: true }));
+    const [d] = await Promise.all([connectWs('matchId=demo&since=2'), restartDemo('auto')]);
+    await bowl(1);
+    const end = (await prisma.match.findUnique({ where: { id: 'demo' } }))!.lastSeq;
+    await d.waitFor((m) => m.length >= end - 2);
+    expect(d.seqs()).toEqual(Array.from({ length: end - 2 }, (_, i) => i + 3));
+    c.close();
+    d.close();
+  });
+
+  it('a long replay waits for a slow client instead of filling memory', async () => {
+    await resetData();
+    await bowl(5);
+    let backlog = 5 * 1024 * 1024;
+    const seqs: unknown[] = [];
+    const conn = hub.create({ matchId: 'demo', transport: 'native', wantsAll: false, send: (e) => void seqs.push(e.seq), close: () => {}, backlog: () => backlog });
+    const done = hub.register(conn, 0);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seqs).toEqual([]);
+    backlog = 0;
+    await done;
+    expect(seqs).toEqual([1, 2, 3, 4, 5]);
+    hub.unregister(conn);
   });
 
   it('leader lease: only one owner at a time', async () => {

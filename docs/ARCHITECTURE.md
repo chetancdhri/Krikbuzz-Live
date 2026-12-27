@@ -58,7 +58,7 @@ The public demo runs the same code in a smaller shape:
 
 - The browser talks to the API directly, so no load balancer is involved. `CORS_ORIGINS` allows only the Vercel site.
 - Both hosts deploy automatically from `main`. Render applies migrations and an idempotent seed on every start (`render.yaml`); the API address is set in `apps/web/vercel.json`.
-- **Free-plan limits:** the API sleeps after 15 minutes without traffic, which also stops the simulator, so an uptime monitor requests `/api/health` every 5 minutes. Redis is not persisted: queued jobs, reaction totals and counters can be lost on a restart, but balls, scores, predictions and chat are in PostgreSQL. The free database expires after 30 days.
+- **Free-plan limits:** the API sleeps after 15 minutes without traffic, which also stops the simulator, and the first request then takes about a minute. An external uptime monitor did not prevent this on 26 December 2026; an always-on plan does. Redis is not persisted: queued jobs, reaction totals and counters can be lost on a restart, but balls, scores, predictions and chat are in PostgreSQL. The free database expires after 30 days.
 
 ## Source layout
 
@@ -99,7 +99,7 @@ The match with id `demo` never stops. `DEMO_RESTART_DELAY_MS` (default 2 s) afte
 
 `seq` **continues across matches** instead of returning to 1, so for `demo` it only ever goes up and a client's `since` stays valid over a restart. A reconnect with `since > 0` also replays balls from archived matches. `since=0` means a new viewer and replays only the current match, so the first `seq` they receive is usually not 1.
 
-**Known limitation:** a replay reads at most three archived matches, starting with the oldest one after `since`. A client more than three finished matches behind receives those three and then the current match, and the matches in between are skipped. Reconnects within the last three finished matches have no gap.
+A replay walks through the archived matches in order, one page of balls at a time, so no ball is skipped however far behind the client is. It pauses while a client has more than about 1 MB unread and closes the connection after 30 s without progress, so a long replay can't fill the server's memory. The web app only shows the current match, so after a long absence it reloads that match instead of replaying everything in between.
 
 ## Cricket rules implemented (`cricket/engine.ts`)
 
@@ -123,7 +123,7 @@ Every connection has a serial task queue and a `lastSent` sequence number.
 1. **Register first.** The connection is added to the hub's match room before anything is read, so every live event published from that moment is captured.
 2. **Replay is the first queued task.** It reads the high-water mark `hwm = Match.lastSeq` (committed in the same transaction as each ball) and streams persisted balls with `since < seq <= hwm` in ascending order.
 3. **Live events are buffered behind the replay** (the queue is the buffer) and cannot overtake it.
-4. **Each queued live ball is then checked against `lastSent`:** `seq <= lastSent` → duplicate, dropped. `seq == lastSent + 1` → sent. `seq > lastSent + 1` → the gap is read from PostgreSQL and sent first. The one exception is a very old `since` on the demo match (see the known limitation above).
+4. **Each queued live ball is then checked against `lastSent`:** `seq <= lastSent` → duplicate, dropped. `seq == lastSent + 1` → sent. `seq > lastSent + 1` → the gap is read from PostgreSQL and sent first. No sequence number is ever skipped silently.
 
 The client keeps its own `lastSeq` (`apps/web/src/lib/live.ts`), ignores duplicates, and fills any gap through `GET /api/matches/:id/balls?since=` before applying a newer ball. On reconnect it resubscribes with `since = lastSeq`.
 

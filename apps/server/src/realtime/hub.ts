@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import { metrics } from '../lib/metrics';
-import { buildScoreboard, loadMatchState, replayedBallEvent, replaySources } from '../services/matchData';
+import { buildScoreboard, loadMatchState, replayedBallEvent, replayPage, replayStart } from '../services/matchData';
 import type { BusMessage, OutEvent } from './types';
 
 export interface Connection {
@@ -35,17 +35,21 @@ export interface Connection {
   pending: number;
   queue: Promise<void>;
   send(event: OutEvent): void;
+  /** bytes (approximate) accepted by send() but not yet written to the network */
+  backlog?(): number;
   close(code?: number, reason?: string): void;
 }
 
 const MAX_PENDING = 2000;
 const PAGE = 500;
+const MAX_BACKLOG = 1024 * 1024;
+const DRAIN_TIMEOUT_MS = 30_000;
 
 export class ConnectionHub {
   private byMatch = new Map<string, Set<Connection>>();
 
   create(
-    partial: Pick<Connection, 'matchId' | 'transport' | 'wantsAll' | 'userId' | 'send' | 'close'>,
+    partial: Pick<Connection, 'matchId' | 'transport' | 'wantsAll' | 'userId' | 'send' | 'close' | 'backlog'>,
   ): Connection {
     return { id: randomUUID(), lastSent: 0, closed: false, pending: 0, queue: Promise.resolve(), ...partial };
   }
@@ -122,15 +126,10 @@ export class ConnectionHub {
   }
 
   private async sendRange(conn: Connection, fromExclusive: number, toInclusive: number, counter: 'replayedBalls' | 'gapFills') {
-    let cursor = fromExclusive;
-    const sources = await replaySources(conn.matchId, fromExclusive);
+    let cursor = await replayStart(conn.matchId, fromExclusive);
     while (!conn.closed && cursor < toInclusive) {
-      const rows = await prisma.ball.findMany({
-        where: { matchId: sources.length === 1 ? sources[0] : { in: sources }, seq: { gt: cursor, lte: toInclusive } },
-        orderBy: { seq: 'asc' },
-        take: PAGE,
-        include: { commentary: { select: { text: true, source: true } } },
-      });
+      if (!(await this.drained(conn))) return;
+      const rows = await replayPage(conn.matchId, cursor, toInclusive, PAGE);
       if (rows.length === 0) break;
       for (const r of rows) {
         if (r.seq <= conn.lastSent) continue;
@@ -140,9 +139,23 @@ export class ConnectionHub {
       }
       cursor = rows[rows.length - 1].seq;
     }
-    // seqs older than the archived editions we keep replaying (more than
-    // three loops ago) are no longer served: advance past them.
+    // nothing (more) is stored for this range: advance past it
     if (conn.lastSent < toInclusive) conn.lastSent = toInclusive;
+  }
+
+  /** A long replay waits for the client to read, so it never piles up in memory. */
+  private async drained(conn: Connection): Promise<boolean> {
+    const deadline = Date.now() + DRAIN_TIMEOUT_MS;
+    while (!conn.closed && (conn.backlog?.() ?? 0) > MAX_BACKLOG) {
+      if (Date.now() > deadline) {
+        logger.warn({ conn: conn.id }, 'client too slow to read its replay, closing');
+        conn.close(1013, 'slow consumer');
+        this.unregister(conn);
+        return false;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return !conn.closed;
   }
 
   private async replay(conn: Connection, since: number | null) {
